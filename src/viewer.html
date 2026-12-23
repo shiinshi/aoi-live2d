@@ -1,0 +1,2503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>葵 Aoi · Live2D Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23b03040'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='%23fff'%3E%E8%91%B5%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg1:#fdf6ec;--bg2:#f6e4e4;
+  --panel:rgba(255,252,248,.86);--panel-border:rgba(176,48,64,.14);
+  --accent:#b03040;--accent-soft:rgba(176,48,64,.12);--accent-hover:#922434;
+  --ink:#2c2224;--muted:#7a676b;--radius:16px;--shadow:0 12px 34px rgba(84,32,40,.11);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:var(--ink)}
+body{background:radial-gradient(circle at 50% 28%,var(--bg1),var(--bg2));transition:background .45s ease}
+body[data-bg="sunset"]{--bg1:#ffe4c7;--bg2:#e39b9b}
+body[data-bg="night"]{--bg1:#202744;--bg2:#111528;--panel:rgba(26,31,52,.86);--panel-border:rgba(255,255,255,.12);--ink:#f4eff2;--muted:#a8a4b8;--accent:#e05a6d;--accent-soft:rgba(224,90,109,.18)}
+body[data-bg="sakura"]{--bg1:#fff4f8;--bg2:#f7d5e2}
+body[data-bg="chroma"]{background:#00b140 !important}
+
+#app{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+#stage-wrap{
+  position:relative;
+  width:min(94vw,calc(92vh * 0.75));
+  aspect-ratio:1752 / 2336;
+  max-height:92vh;
+  touch-action:none;
+  user-select:none;
+  transition:transform .35s cubic-bezier(.22,1,.36,1);
+}
+body.drawer-open #stage-wrap{transform:translateX(min(-14vw,-130px))}
+@media (max-width:860px){body.drawer-open #stage-wrap{transform:none}}
+
+#stage-wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#gl{z-index:1}
+#fx{z-index:2;pointer-events:none}
+
+/* Top-left subtle badge */
+#hud-top{
+  position:fixed;top:14px;left:16px;z-index:20;display:flex;align-items:center;gap:8px;
+  pointer-events:none;
+}
+.badge{
+  pointer-events:auto;display:inline-flex;align-items:center;gap:6px;
+  padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;
+  background:var(--panel);border:1px solid var(--panel-border);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 4px 14px rgba(0,0,0,.06);color:var(--ink);
+}
+.badge .dot{width:7px;height:7px;border-radius:50%;background:#39b56a;box-shadow:0 0 0 3px rgba(57,181,106,.2)}
+#status-pill{color:var(--muted);font-weight:500}
+
+/* Speech bubble */
+#bubble{
+  position:absolute;top:5%;left:50%;transform:translate(-50%,8px) scale(.95);
+  max-width:82%;padding:10px 16px;border-radius:18px;
+  background:rgba(255,253,250,.94);color:#2c2224;
+  border:1.5px solid rgba(176,48,64,.22);box-shadow:0 10px 26px rgba(84,32,40,.14);
+  font-size:14px;line-height:1.45;font-weight:500;text-align:center;
+  opacity:0;pointer-events:none;z-index:15;
+  transition:opacity .25s ease,transform .28s cubic-bezier(.22,1,.36,1);
+}
+#bubble.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#bubble::after{
+  content:"";position:absolute;bottom:-7px;left:50%;margin-left:-7px;
+  width:12px;height:12px;background:rgba(255,253,250,.94);
+  border-right:1.5px solid rgba(176,48,64,.22);border-bottom:1.5px solid rgba(176,48,64,.22);
+  transform:rotate(45deg);
+}
+
+/* Bottom quick dock */
+#dock{
+  position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:25;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;
+  padding:8px 10px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--panel-border);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:var(--shadow);max-width:94vw;
+  transition:transform .35s cubic-bezier(.22,1,.36,1);
+}
+body.drawer-open #dock{transform:translateX(calc(-50% - 185px))}
+@media (max-width:1080px){body.drawer-open #dock{transform:translateX(-50%)}}
+.btn{
+  border:0;border-radius:999px;padding:8px 15px;font-size:13px;font-weight:600;
+  background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:5px;
+  transition:background .18s ease,color .18s ease,transform .12s ease;white-space:nowrap;
+}
+.btn:hover{background:var(--accent-soft);color:var(--accent)}
+.btn:active{transform:scale(.95)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover);color:#fff}
+.btn.active{background:var(--accent);color:#fff}
+
+/* Studio Drawer */
+#drawer{
+  position:fixed;top:14px;right:14px;bottom:14px;width:min(360px,calc(100vw - 28px));z-index:30;
+  display:flex;flex-direction:column;border-radius:var(--radius);
+  background:var(--panel);border:1px solid var(--panel-border);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  box-shadow:var(--shadow);overflow:hidden;
+  transform:translateX(calc(100% + 28px));opacity:0;pointer-events:none;
+  transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .25s ease;
+}
+body.drawer-open #drawer{transform:translateX(0);opacity:1;pointer-events:auto}
+.drawer-head{
+  display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px;
+  border-bottom:1px solid var(--panel-border);
+}
+.drawer-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:7px}
+.icon-btn{
+  width:28px;height:28px;border-radius:8px;border:0;background:transparent;color:var(--muted);
+  cursor:pointer;font-size:16px;display:grid;place-items:center;
+}
+.icon-btn:hover{background:var(--accent-soft);color:var(--accent)}
+
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px;border-bottom:1px solid var(--panel-border)}
+.tab{
+  border:0;border-radius:10px;padding:7px 4px;font-size:12px;font-weight:600;
+  background:transparent;color:var(--muted);cursor:pointer;transition:all .15s;
+}
+.tab.active{background:var(--accent);color:#fff}
+
+.panel-body{flex:1;overflow-y:auto;padding:12px;scrollbar-width:thin}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+
+.sec-label{
+  font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;
+  color:var(--muted);margin:10px 0 8px;display:flex;justify-content:space-between;align-items:center;
+}
+.sec-label:first-child{margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.grid-5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+
+.chip{
+  border:1px solid var(--panel-border);border-radius:11px;padding:8px 9px;font-size:12px;font-weight:600;
+  background:rgba(255,255,255,.45);color:var(--ink);cursor:pointer;text-align:center;
+  transition:all .15s;display:flex;align-items:center;justify-content:center;gap:5px;
+}
+body[data-bg="night"] .chip{background:rgba(255,255,255,.06)}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.chip.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.slider-row{margin-bottom:10px}
+.slider-top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px}
+.slider-top span:last-child{color:var(--muted);font-variant-numeric:tabular-nums;font-size:11px}
+input[type="range"]{
+  width:100%;height:5px;border-radius:99px;accent-color:var(--accent);cursor:pointer;margin:0;
+}
+
+.toggle-row{
+  display:flex;align-items:center;justify-content:space-between;padding:7px 2px;font-size:12.5px;
+  border-bottom:1px dashed var(--panel-border);
+}
+.toggle-row:last-child{border-bottom:0}
+.switch{position:relative;width:36px;height:20px;display:inline-block}
+.switch input{opacity:0;width:0;height:0}
+.switch span{
+  position:absolute;inset:0;border-radius:99px;background:rgba(128,110,115,.28);cursor:pointer;transition:.2s;
+}
+.switch span::before{
+  content:"";position:absolute;width:14px;height:14px;left:3px;top:3px;border-radius:50%;
+  background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2);
+}
+.switch input:checked + span{background:var(--accent)}
+.switch input:checked + span::before{transform:translateX(16px)}
+
+.hint{
+  font-size:11.5px;color:var(--muted);line-height:1.5;padding:8px 10px;border-radius:10px;
+  background:var(--accent-soft);margin-top:8px;
+}
+.audio-box{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.meter{height:6px;border-radius:99px;background:rgba(128,110,115,.2);overflow:hidden}
+.meter-fill{height:100%;width:0%;background:linear-gradient(90deg,#e05a6d,#f29e4c);transition:width .05s linear}
+.color-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;font-size:12px}
+.color-row input[type="color"]{width:34px;height:24px;border:1px solid var(--panel-border);border-radius:6px;background:transparent;cursor:pointer;padding:1px}
+</style>
+</head>
+<body data-bg="cream">
+<div id="app">
+  <div id="hud-top">
+    <div class="badge"><span class="dot"></span>葵 Aoi · WebGL Live2D</div>
+    <div class="badge" id="status-pill">摸摸头 / 移动指针交互</div>
+  </div>
+
+  <div id="stage-wrap">
+    <div id="bubble"></div>
+    <canvas id="gl"></canvas>
+    <canvas id="fx"></canvas>
+  </div>
+
+  <div id="dock">
+    <button class="btn primary" id="btn-talk">💬 让葵说话</button>
+    <button class="btn" id="btn-pat">✋ 摸摸头</button>
+    <button class="btn" id="btn-wink">😉 Wink</button>
+    <button class="btn" id="btn-wave">👋 挥手</button>
+    <button class="btn" id="btn-mesh">🕸️ 网格</button>
+    <button class="btn" id="btn-drawer">🎛️ Live2D 面板</button>
+  </div>
+
+  <aside id="drawer" aria-label="Live2D 控制面板">
+    <div class="drawer-head">
+      <div class="drawer-title">✨ 葵 Live2D Studio</div>
+      <div style="display:flex;gap:4px">
+        <button class="icon-btn" id="btn-reset" title="重置所有参数">↺</button>
+        <button class="icon-btn" id="btn-close-drawer" title="收起面板">✕</button>
+      </div>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="expr">表情</button>
+      <button class="tab" data-tab="motion">动作</button>
+      <button class="tab" data-tab="params">参数</button>
+      <button class="tab" data-tab="tech">进阶/唇形</button>
+    </div>
+    <div class="panel-body">
+      <!-- Expressions -->
+      <div class="tab-pane active" id="pane-expr">
+        <div class="sec-label">表情预设 (Expressions #15)</div>
+        <div class="grid" id="expr-grid"></div>
+        <div class="sec-label">母音口型 (あ・い・う・え・お #34)</div>
+        <div class="grid-5" id="vowel-grid"></div>
+        <div class="hint">
+          💡 提示：直接点击或揉搓葵的<b>头顶</b>可触发摸摸头；点击<b>眼睛</b>触发眨眼/Wink；点击<b>脸颊</b>触发害羞反应。
+        </div>
+      </div>
+
+      <!-- Motions -->
+      <div class="tab-pane" id="pane-motion">
+        <div class="sec-label">全身与互动动作 (#49-#64)</div>
+        <div class="grid" id="motion-grid"></div>
+        <div class="sec-label">物理与待机 (#09 / #21 / #59)</div>
+        <div class="toggle-row"><span>自动待机（呼吸 / 眨眼 / 微晃）</span><label class="switch"><input type="checkbox" id="opt-idle" checked><span></span></label></div>
+        <div class="toggle-row"><span>眼神 &amp; 头部跟随指针 (#22)</span><label class="switch"><input type="checkbox" id="opt-track" checked><span></span></label></div>
+        <div class="toggle-row"><span>物理演算（头发 / 衣摆 / 高光 #09）</span><label class="switch"><input type="checkbox" id="opt-phys" checked><span></span></label></div>
+        <div class="toggle-row"><span>微风吹拂 (#45 / #46 / #48)</span><label class="switch"><input type="checkbox" id="opt-wind"><span></span></label></div>
+      </div>
+
+      <!-- Parameters -->
+      <div class="tab-pane" id="pane-params">
+        <div class="sec-label"><span>Live2D 核心参数 (#06)</span><button class="chip" style="padding:3px 8px;font-size:11px" id="btn-zero-params">归零</button></div>
+        <div id="param-sliders"></div>
+      </div>
+
+      <!-- Tech / Audio / Multiply-Screen / Parts -->
+      <div class="tab-pane" id="pane-tech">
+        <div class="sec-label">实时唇形同步 (Lip Sync #14)</div>
+        <div class="audio-box">
+          <div class="grid">
+            <button class="chip" id="btn-mic">🎤 麦克风唇形</button>
+            <label class="chip" style="cursor:pointer">🔊 载入 TTS 音频<input type="file" id="audio-file" accept="audio/*" hidden></label>
+          </div>
+          <div class="meter"><div class="meter-fill" id="audio-meter"></div></div>
+          <div style="font-size:11px;color:var(--muted)" id="audio-status">支持直接拖入本地 irodori-cpu 生成的 WAV/MP3 驱动「あいうえお」口型</div>
+        </div>
+
+        <div class="sec-label">部件切换 &amp; 调试 (#03 / #04 / #60)</div>
+        <div class="toggle-row"><span>红色针织外套 (Cardigan)</span><label class="switch"><input type="checkbox" id="part-cardigan" checked><span></span></label></div>
+        <div class="toggle-row"><span>复古圆框眼镜 (Glasses)</span><label class="switch"><input type="checkbox" id="part-glasses"><span></span></label></div>
+        <div class="toggle-row"><span>红色小发卡 (Hairpin)</span><label class="switch"><input type="checkbox" id="part-hairpin"><span></span></label></div>
+        <div class="toggle-row"><span>显示 Art Mesh / Warp 网格 (#03)</span><label class="switch"><input type="checkbox" id="opt-wireframe"><span></span></label></div>
+
+        <div class="sec-label">乗算色・スクリーン色光影 (#16)</div>
+        <div class="grid-3" id="lighting-grid"></div>
+        <div class="color-row"><span>发色滤色 / 调色</span><input type="color" id="tint-hair" value="#ffffff"></div>
+        <div class="color-row"><span>外套乘算色</span><input type="color" id="tint-outfit" value="#ffffff"></div>
+
+        <div class="sec-label">舞台背景</div>
+        <div class="grid-3" id="bg-grid"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+// === EMBEDDED LAYER ASSETS ===
+// Generated / packed from parts/ (1752x2336 canonical canvas coordinates in %)
+const L = __AOI_LAYERS_JSON__;
+
+(() => {
+'use strict';
+
+const ASPECT = 1752 / 2336; // 0.75
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (e0, e1, x) => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const hexToRgb = (hex) => [
+  parseInt(hex.slice(1, 3), 16) / 255,
+  parseInt(hex.slice(3, 5), 16) / 255,
+  parseInt(hex.slice(5, 7), 16) / 255
+];
+
+// =========================================================================
+// 1. PARAMETER MODEL (#06 パラメータ)
+// =========================================================================
+const PARAM_DEFS = [
+  { id: 'AngleX',      label: '脸部左右 Angle X (#17)', min: -30, max: 30, def: 0, step: 0.5 },
+  { id: 'AngleY',      label: '脸部上下 Angle Y (#18)', min: -30, max: 30, def: 0, step: 0.5 },
+  { id: 'AngleZ',      label: '脸部倾斜 Angle Z (#19)', min: -25, max: 25, def: 0, step: 0.5 },
+  { id: 'BodyAngleX',  label: '身体转向 Body X (#20)',  min: -15, max: 15, def: 0, step: 0.5 },
+  { id: 'BodyAngleZ',  label: '身体摇摆 Body Z',        min: -10, max: 10, def: 0, step: 0.2 },
+  { id: 'EyeLOpen',    label: '左眼开合 Eye L (#13/#23)', min: 0, max: 1.3, def: 1, step: 0.02 },
+  { id: 'EyeROpen',    label: '右眼开合 Eye R (#13/#23)', min: 0, max: 1.3, def: 1, step: 0.02 },
+  { id: 'EyeSmile',    label: '笑眼程度 Eye Smile (#24)', min: 0, max: 1, def: 0, step: 0.02 },
+  { id: 'EyeBallX',    label: '视线左右 Gaze X (#22)',   min: -1, max: 1, def: 0, step: 0.02 },
+  { id: 'EyeBallY',    label: '视线上下 Gaze Y (#22)',   min: -1, max: 1, def: 0, step: 0.02 },
+  { id: 'PupilScale',  label: '瞳孔缩放 Pupil (#27)',    min: 0.72, max: 1.22, def: 1, step: 0.01 },
+  { id: 'BrowLY',      label: '左眉高低 Brow L Y (#30)', min: -1, max: 1, def: 0, step: 0.02 },
+  { id: 'BrowRY',      label: '右眉高低 Brow R Y (#30)', min: -1, max: 1, def: 0, step: 0.02 },
+  { id: 'BrowForm',    label: '眉形 困(-1)/怒(+1) (#31/#32)', min: -1, max: 1, def: 0, step: 0.02 },
+  { id: 'MouthOpenY',  label: '嘴巴开合 Mouth Open (#33)', min: 0, max: 1, def: 0, step: 0.02 },
+  { id: 'MouthForm',   label: '嘴角 怒(-1)/笑(+1) (#35/#36)', min: -1, max: 1, def: 0.15, step: 0.02 },
+  { id: 'MouthWidth',  label: '嘴宽 う(-1)/い(+1) (#34)', min: -1, max: 1, def: 0, step: 0.02 },
+  { id: 'Cheek',       label: '脸颊红晕 Blush (#39)',   min: 0, max: 1.8, def: 0.75, step: 0.05 },
+  { id: 'Breath',      label: '呼吸相位 Breath (#49)',   min: 0, max: 1, def: 0.5, step: 0.02 },
+  { id: 'Wind',        label: '风力强度 Wind (#45)',     min: 0, max: 1, def: 0, step: 0.02 },
+];
+
+// Manual offsets from sliders (added on top of procedural/expression targets)
+const manualP = {};
+const P = {};      // Current effective rendered parameters
+const exprP = {};  // Current smoothed expression values
+for (const d of PARAM_DEFS) { manualP[d.id] = d.def; P[d.id] = d.def; exprP[d.id] = d.def; }
+
+// Extra non-slider expressive channels
+const FX = {
+  jitome: 0, sleepy: 0, tears: 0, heartEye: 0, starEye: 0, sparkleEye: 0,
+  dizzyEye: 0, gloom: 0, sweat: 0, tongue: 0,
+  armLRot: 0, armRRot: 0, armLBend: 0, armRBend: 0,
+  bodyY: 0, bodyScale: 1, bodyLean: 0,
+  patSquish: 0,
+};
+const FX_TARGET = { ...FX };
+
+const OPTS = {
+  idle: true, track: true, physics: true, wind: false, wireframe: false,
+  showCardigan: true, showGlasses: false, showHairpin: false,
+  lighting: 'daylight',
+  hairTint: [1, 1, 1],
+  outfitTint: [1, 1, 1],
+};
+
+// =========================================================================
+// 2. EXPRESSIONS (#15, #23-#44) & VOWELS (#34)
+// =========================================================================
+const EXPRESSIONS = [
+  { id: 'neutral',   name: '🙂 自然',    p: { EyeLOpen:1, EyeROpen:1, EyeSmile:0, PupilScale:1, BrowLY:0, BrowRY:0, BrowForm:0, MouthOpenY:0, MouthForm:0.15, MouthWidth:0, Cheek:0.75 }, fx: {} },
+  { id: 'happy',     name: '😊 笑眼',    p: { EyeLOpen:0, EyeROpen:0, EyeSmile:1, PupilScale:1.05, BrowLY:0.35, BrowRY:0.35, BrowForm:0, MouthOpenY:0.35, MouthForm:1, MouthWidth:0.25, Cheek:1.35 }, fx: {} },
+  { id: 'shy',       name: '😳 害羞',    p: { EyeLOpen:0.88, EyeROpen:0.88, EyeSmile:0.2, PupilScale:1.06, BrowLY:0.15, BrowRY:0.15, BrowForm:-0.55, MouthOpenY:0.08, MouthForm:0.45, MouthWidth:-0.3, Cheek:1.75 }, fx: { sweat: 0.45 } },
+  { id: 'surprised', name: '😮 惊讶',    p: { EyeLOpen:1.25, EyeROpen:1.25, EyeSmile:0, PupilScale:0.76, BrowLY:0.85, BrowRY:0.85, BrowForm:0, MouthOpenY:0.72, MouthForm:-0.1, MouthWidth:-0.72, Cheek:0.55 }, fx: {} },
+  { id: 'angry',     name: '😠 生气',    p: { EyeLOpen:0.9, EyeROpen:0.9, EyeSmile:0, PupilScale:0.88, BrowLY:-0.55, BrowRY:-0.55, BrowForm:1, MouthOpenY:0.25, MouthForm:-1, MouthWidth:-0.1, Cheek:1.1 }, fx: {} },
+  { id: 'troubled',  name: '😟 困扰',    p: { EyeLOpen:0.92, EyeROpen:0.92, EyeSmile:0, PupilScale:0.96, BrowLY:0.1, BrowRY:0.1, BrowForm:-1, MouthOpenY:0.1, MouthForm:-0.75, MouthWidth:-0.25, Cheek:0.65 }, fx: { sweat: 0.65 } },
+  { id: 'jitome',    name: '😑 半眼/ジト目', p: { EyeLOpen:0.52, EyeROpen:0.52, EyeSmile:0, PupilScale:0.94, BrowLY:-0.35, BrowRY:-0.35, BrowForm:0.15, MouthOpenY:0, MouthForm:-0.65, MouthWidth:-0.15, Cheek:0.4 }, fx: { jitome: 1 } },
+  { id: 'sleepy',    name: '😪 犯困',    p: { EyeLOpen:0.38, EyeROpen:0.38, EyeSmile:0, PupilScale:0.96, BrowLY:-0.15, BrowRY:-0.15, BrowForm:-0.45, MouthOpenY:0.24, MouthForm:-0.15, MouthWidth:-0.5, Cheek:0.85 }, fx: { sleepy: 1 } },
+  { id: 'teary',     name: '🥺 泪目',    p: { EyeLOpen:1.05, EyeROpen:1.05, EyeSmile:0, PupilScale:1.12, BrowLY:0.3, BrowRY:0.3, BrowForm:-0.95, MouthOpenY:0.18, MouthForm:-0.55, MouthWidth:-0.35, Cheek:1.3 }, fx: { tears: 1 } },
+  { id: 'heart',     name: '😍 爱心眼',  p: { EyeLOpen:1.08, EyeROpen:1.08, EyeSmile:0, PupilScale:1.14, BrowLY:0.45, BrowRY:0.45, BrowForm:0, MouthOpenY:0.4, MouthForm:0.95, MouthWidth:0.2, Cheek:1.7 }, fx: { heartEye: 1 } },
+  { id: 'star',      name: '🤩 星星眼',  p: { EyeLOpen:1.15, EyeROpen:1.15, EyeSmile:0, PupilScale:1.1, BrowLY:0.6, BrowRY:0.6, BrowForm:0, MouthOpenY:0.52, MouthForm:1, MouthWidth:0.3, Cheek:1.2 }, fx: { starEye: 1, sparkleEye: 1 } },
+  { id: 'dizzy',     name: '😵 晕眩',    p: { EyeLOpen:1, EyeROpen:1, EyeSmile:0, PupilScale:1, BrowLY:0.1, BrowRY:-0.25, BrowForm:-0.6, MouthOpenY:0.32, MouthForm:-0.45, MouthWidth:-0.35, Cheek:0.5 }, fx: { dizzyEye: 1, sweat: 0.7 } },
+  { id: 'gloom',     name: '😰 流汗青脸', p: { EyeLOpen:0.88, EyeROpen:0.88, EyeSmile:0, PupilScale:0.8, BrowLY:-0.2, BrowRY:-0.2, BrowForm:-0.85, MouthOpenY:0.12, MouthForm:-0.9, MouthWidth:-0.1, Cheek:0.15 }, fx: { gloom: 1, sweat: 1 } },
+  { id: 'tongue',    name: '😋 吐舌',    p: { EyeLOpen:0, EyeROpen:1.05, EyeSmile:0.95, PupilScale:1.05, BrowLY:0.35, BrowRY:0.4, BrowForm:0, MouthOpenY:0.62, MouthForm:0.9, MouthWidth:0.2, Cheek:1.25 }, fx: { tongue: 1 } },
+];
+
+const VOWELS = [
+  { id: 'a', label: 'あ', open: 0.92, form: 0.35, width: 0.15 },
+  { id: 'i', label: 'い', open: 0.32, form: 0.75, width: 0.92 },
+  { id: 'u', label: 'う', open: 0.42, form: -0.1, width: -0.92 },
+  { id: 'e', label: 'え', open: 0.62, form: 0.50, width: 0.55 },
+  { id: 'o', label: 'お', open: 0.80, form: 0.05, width: -0.78 },
+];
+
+let activeExpr = EXPRESSIONS[0];
+let activeVowel = null;
+
+function setExpression(id) {
+  const found = EXPRESSIONS.find(e => e.id === id) || EXPRESSIONS[0];
+  activeExpr = found;
+  activeVowel = null;
+  document.querySelectorAll('#expr-grid .chip').forEach(el => el.classList.toggle('active', el.dataset.id === found.id));
+  document.querySelectorAll('#vowel-grid .chip').forEach(el => el.classList.remove('active'));
+  for (const k of ['jitome','sleepy','tears','heartEye','starEye','sparkleEye','dizzyEye','gloom','sweat','tongue']) {
+    FX_TARGET[k] = found.fx[k] || 0;
+  }
+}
+
+// =========================================================================
+// 3. MOTIONS & PROCEDURAL ANIMATIONS (#49-#64 + 摸摸头)
+// =========================================================================
+const MOTIONS = [
+  { id: 'headpat',  name: '✋ 摸摸头',      dur: 2.6 },
+  { id: 'wink',     name: '😉 Wink (#23)', dur: 1.2 },
+  { id: 'tilt',     name: '🤔 歪头 (#50)',  dur: 2.2 },
+  { id: 'nod',      name: '🙆 点头 (#51)',  dur: 1.8 },
+  { id: 'shake',    name: '🙅 摇头 (#51)',  dur: 1.9 },
+  { id: 'bow',      name: '🙇 鞠躬 (#52)',  dur: 2.6 },
+  { id: 'wave',     name: '👋 挥手 (#53)',  dur: 2.8 },
+  { id: 'jump',     name: '✨ 跳跃 (#54)',  dur: 1.4 },
+  { id: 'walk',     name: '🚶 走路 (#55)',  dur: 3.6 },
+  { id: 'dance',    name: '💃 跳舞 (#56)',  dur: 4.4 },
+  { id: 'sing',     name: '🎵 唱歌 (#61)',  dur: 4.5 },
+  { id: 'laugh',    name: '😆 大笑 (#63)',  dur: 2.6 },
+  { id: 'kiss',     name: '😘 飞吻 (#64)',  dur: 2.4 },
+  { id: 'sleep',    name: '💤 睡/醒 (#62)', dur: 4.2 },
+  { id: 'shock',    name: '😱 后仰 (#57)',  dur: 2.0 },
+  { id: 'slump',    name: '😞 前倾 (#57)',  dur: 2.6 },
+];
+
+let curMotion = null; // { id, t, dur, savedExpr }
+const particles = [];
+
+function spawnParticles(type, count, originX, originY) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      type,
+      x: originX + (Math.random() - 0.5) * 0.14,
+      y: originY + (Math.random() - 0.5) * 0.06,
+      vx: (Math.random() - 0.5) * 0.11,
+      vy: -(0.07 + Math.random() * 0.09),
+      size: 12 + Math.random() * 14,
+      life: 0,
+      maxLife: 1.1 + Math.random() * 0.7,
+      rot: (Math.random() - 0.5) * 0.6,
+      vrot: (Math.random() - 0.5) * 1.4,
+    });
+  }
+}
+
+function playMotion(id) {
+  const def = MOTIONS.find(m => m.id === id);
+  if (!def) return;
+  curMotion = { id: def.id, t: 0, dur: def.dur };
+  document.querySelectorAll('#motion-grid .chip').forEach(el => el.classList.toggle('active', el.dataset.id === id));
+  if (id === 'headpat') {
+    spawnParticles('heart', 6, 0.50, 0.09);
+    showBubble('えへへ…头顶暖暖的，好舒服～', 2400);
+  } else if (id === 'kiss') {
+    spawnParticles('heart', 7, 0.51, 0.25);
+    showBubble('ちゅっ ♡', 2000);
+  } else if (id === 'wave') {
+    showBubble('やっほー！你好呀～', 2400);
+  } else if (id === 'bow') {
+    showBubble('よろしくお願いします！', 2400);
+  } else if (id === 'laugh') {
+    spawnParticles('sparkle', 6, 0.50, 0.16);
+    showBubble('あははは！太有趣啦！', 2400);
+  } else if (id === 'sing') {
+    spawnParticles('note', 7, 0.52, 0.17);
+    showBubble('♪ ららら〜 ♪', 3600);
+  } else if (id === 'sleep') {
+    spawnParticles('zzz', 4, 0.58, 0.12);
+  }
+}
+
+function showBubble(text, ms = 2600) {
+  const el = document.getElementById('bubble');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(showBubble._tid);
+  showBubble._tid = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// =========================================================================
+// 4. SPEECH & REAL-TIME AUDIO LIP SYNC (#14 リップシンク)
+// =========================================================================
+const DIALOGUES = [
+  { text: 'こんにちは、葵です！今天也一起加油吧～', jp: 'こんにちは、葵です！今日も一緒に頑張りましょうね！' },
+  { text: '哇，头发和眼神都会跟着动了，像真正的 Live2D 一样！', jp: 'わぁ、髪も視線も動くようになったよ！すごいね！' },
+  { text: 'あ・い・う・え・お！口型是不是很自然呀？', jp: 'あ、い、う、え、お！口の動き、自然かな？' },
+  { text: '如果拖入 irodori-cpu 生成的语音，我也可以跟着张嘴说话哦！', jp: '音声ファイルを入れてくれたら、それに合わせて話すよ！' },
+];
+let diagIdx = 0;
+let simTalk = { active: false, t: 0, dur: 0, seq: [] };
+
+function startSimulatedTalk() {
+  const line = DIALOGUES[diagIdx++ % DIALOGUES.length];
+  showBubble(line.text, 3600);
+  // Build organic syllable vowel sequence
+  const vowels = ['a','i','o','e','u','a','e','i','o','a','u','e','a','o','i'];
+  const seq = [];
+  for (let i = 0; i < 16; i++) {
+    seq.push({
+      v: VOWELS[i % 5],
+      amp: 0.45 + Math.random() * 0.55,
+      pause: (i === 5 || i === 11) ? 1 : 0,
+    });
+  }
+  simTalk = { active: true, t: 0, dur: 3.1, seq };
+
+  // Also try Web Speech API (Japanese voice if present) silently failing if unavailable
+  try {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(line.jp);
+      u.lang = 'ja-JP';
+      u.rate = 1.04;
+      u.pitch = 1.15;
+      u.onend = () => { simTalk.active = false; };
+      window.speechSynthesis.speak(u);
+    }
+  } catch (_) {}
+}
+
+// Web Audio API analyzer for real microphone or uploaded TTS WAV/MP3
+let audioCtx = null, analyser = null, freqData = null, timeData = null;
+let micStream = null, audioEl = null, audioActive = false;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.65;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    timeData = new Uint8Array(analyser.fftSize);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+async function toggleMic() {
+  const btn = document.getElementById('btn-mic');
+  const status = document.getElementById('audio-status');
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+    audioActive = false;
+    btn.classList.remove('active');
+    btn.textContent = '🎤 麦克风唇形';
+    status.textContent = '已停止麦克风监听';
+    return;
+  }
+  try {
+    ensureAudio();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const src = audioCtx.createMediaStreamSource(micStream);
+    src.connect(analyser);
+    audioActive = true;
+    btn.classList.add('active');
+    btn.textContent = '⏹ 停止麦克风';
+    status.textContent = '正在根据麦克风声音实时驱动「あいうえお」口型…';
+  } catch (err) {
+    status.textContent = '无法获取麦克风权限：' + (err.message || err);
+  }
+}
+
+function playAudioFile(file) {
+  const status = document.getElementById('audio-status');
+  try {
+    ensureAudio();
+    if (audioEl) { audioEl.pause(); audioEl.remove(); }
+    audioEl = new Audio();
+    audioEl.src = URL.createObjectURL(file);
+    audioEl.crossOrigin = 'anonymous';
+    const src = audioCtx.createMediaElementSource(audioEl);
+    src.connect(analyser);
+    analyser.connect(audioCtx.destination);
+    audioEl.onplay = () => { audioActive = true; status.textContent = '正在播放并同步唇形：' + file.name; };
+    audioEl.onended = () => { audioActive = false; status.textContent = '播放完成：' + file.name; };
+    audioEl.play();
+  } catch (err) {
+    status.textContent = '音频解码失败：' + (err.message || err);
+  }
+}
+
+function sampleAudioLipSync() {
+  const meter = document.getElementById('audio-meter');
+  if (!audioActive || !analyser) {
+    if (meter) meter.style.width = '0%';
+    return null;
+  }
+  analyser.getByteTimeDomainData(timeData);
+  analyser.getByteFrequencyData(freqData);
+  let sumSq = 0;
+  for (let i = 0; i < timeData.length; i++) {
+    const v = (timeData[i] - 128) / 128;
+    sumSq += v * v;
+  }
+  const rms = Math.sqrt(sumSq / timeData.length);
+  const open = clamp((rms - 0.015) * 6.5, 0, 1);
+  if (meter) meter.style.width = (open * 100).toFixed(0) + '%';
+
+  // Estimate vowel width from low vs high formant energy ratio
+  let low = 0, mid = 0, high = 0;
+  for (let i = 2; i < 12; i++) low += freqData[i];
+  for (let i = 12; i < 36; i++) mid += freqData[i];
+  for (let i = 36; i < 80; i++) high += freqData[i];
+  const tot = low + mid + high + 1;
+  // High formant -> 'i'/'e' (wider), low dominant -> 'u'/'o' (rounder/narrower)
+  const width = clamp((high / tot - low / tot) * 2.4, -0.85, 0.85);
+  return { open, width };
+}
+
+// =========================================================================
+// 5. SPRING-DAMPER PHYSICS ENGINE (#09 物理演算 & #59 遅延追従)
+// =========================================================================
+class Spring1D {
+  constructor(k, d) { this.x = 0; this.v = 0; this.k = k; this.d = d; }
+  step(target, impulse, dt) {
+    const f = (target - this.x) * this.k + impulse - this.v * this.d;
+    this.v += f * dt;
+    this.x += this.v * dt;
+    return this.x;
+  }
+}
+
+const PHYS = {
+  bangsX:    new Spring1D(95, 9.5),
+  bangsY:    new Spring1D(120, 11.0),
+  sideLX:    new Spring1D(62, 6.2),
+  sideRX:    new Spring1D(54, 5.8),
+  backMidX:  new Spring1D(44, 5.2),
+  backTipX:  new Spring1D(30, 4.2),   // Stage-2 cascading pendulum (#59)
+  backBounce:new Spring1D(80, 7.5),
+  hemX:      new Spring1D(48, 6.4),   // Cardigan hem (#58)
+  hlX:       new Spring1D(165, 10.5), // Eye highlight wobble (#28)
+  hlY:       new Spring1D(165, 10.5),
+  pat:       new Spring1D(130, 12.0), // Headpat elastic bounce
+};
+
+let prevAngleX = 0, prevAngleY = 0, prevAngleZ = 0, prevBodyX = 0, prevBodyY = 0;
+
+// =========================================================================
+// 6. RUNTIME ASSET PREPROCESSING (Split Eyes + Clipping Mask #11!)
+// =========================================================================
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+
+// Splits combined eyes_closed.webp into independent left & right closed eyes (#23 Wink!)
+function splitClosedEyes(img, layer) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const half = Math.floor(w / 2);
+  const cL = makeCanvas(half, h), cR = makeCanvas(w - half, h);
+  cL.getContext('2d').drawImage(img, 0, 0, half, h, 0, 0, half, h);
+  cR.getContext('2d').drawImage(img, half, 0, w - half, h, 0, 0, w - half, h);
+  return {
+    left:  { img: cL, x: layer.x, y: layer.y, w: layer.w * (half / w), h: layer.h },
+    right: { img: cR, x: layer.x + layer.w * (half / w), y: layer.y, w: layer.w * ((w - half) / w), h: layer.h },
+  };
+}
+
+// Cleanly decomposes eye_l / eye_r into:
+//   sclera (white eyeball + Clipping Mask #11), iris (pupil/iris), hl (wobbly highlights #28), frame (eyelashes)
+function decomposeEyeImage(img, cfg) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const tmp = makeCanvas(w, h);
+  const tctx = tmp.getContext('2d');
+  tctx.drawImage(img, 0, 0);
+  const src = tctx.getImageData(0, 0, w, h).data;
+
+  const { icx, icy, irx, iry, scx, scy, srx, sry } = cfg;
+  const isHl = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const a = src[idx + 3];
+      if (a > 60) {
+        const lum = 0.299 * src[idx] + 0.587 * src[idx + 1] + 0.114 * src[idx + 2];
+        const dx = (x - icx) / irx, dy = (y - icy) / iry;
+        if (lum > 170 && dx * dx + dy * dy < 0.88) isHl[y * w + x] = 1;
+      }
+    }
+  }
+  const hlDil = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let found = 0;
+      for (let dy = -2; dy <= 2 && !found; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= h) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx;
+          if (nx >= 0 && nx < w && isHl[ny * w + nx]) { found = 1; break; }
+        }
+      }
+      hlDil[y * w + x] = found;
+    }
+  }
+
+  const cSc = makeCanvas(w, h), cIr = makeCanvas(w, h), cHl = makeCanvas(w, h), cFr = makeCanvas(w, h);
+  const ctxSc = cSc.getContext('2d'), ctxIr = cIr.getContext('2d'), ctxHl = cHl.getContext('2d'), ctxFr = cFr.getContext('2d');
+  const dSc = ctxSc.createImageData(w, h), dIr = ctxIr.createImageData(w, h), dHl = ctxHl.createImageData(w, h), dFr = ctxFr.createImageData(w, h);
+  const sp = dSc.data, ip = dIr.data, hp = dHl.data, fp = dFr.data;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x, i4 = p * 4;
+      const r = src[i4], g = src[i4 + 1], b = src[i4 + 2], a = src[i4 + 3];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      const dxs = (x - scx) / srx, dys = (y - scy) / sry;
+      const sd = dxs * dxs + dys * dys;
+      const dxi = (x - icx) / irx, dyi = (y - icy) / iry;
+      const id = dxi * dxi + dyi * dyi;
+
+      // Sclera cavity & Clipping Mask
+      if (sd <= 1.0) {
+        const sa = Math.round(255 * clamp((1.0 - Math.sqrt(sd)) * 10.0, 0, 1));
+        const ny = (y - (scy - sry)) / (2 * sry);
+        const shade = Math.round(226 + 29 * clamp((ny - 0.08) * 3.4, 0, 1));
+        sp[i4] = shade; sp[i4 + 1] = shade; sp[i4 + 2] = Math.min(255, shade + 2); sp[i4 + 3] = sa;
+      }
+
+      // Iris + Highlight
+      if (id <= 1.04) {
+        const edge = clamp((1.04 - Math.sqrt(id)) * 12.0, 0, 1);
+        if (isHl[p]) {
+          const ha = Math.round(255 * clamp((lum - 165) / 70.0, 0, 1) * edge);
+          hp[i4] = 255; hp[i4 + 1] = 255; hp[i4 + 2] = 255; hp[i4 + 3] = ha;
+        }
+        if (hlDil[p]) {
+          ip[i4] = 20; ip[i4 + 1] = 18; ip[i4 + 2] = 24; ip[i4 + 3] = Math.round(255 * edge);
+        } else if (a > 20 && (lum < 195 || id < 0.72)) {
+          ip[i4] = r; ip[i4 + 1] = g; ip[i4 + 2] = b; ip[i4 + 3] = Math.round(a * edge);
+        } else if (id < 0.92) {
+          ip[i4] = 20; ip[i4 + 1] = 18; ip[i4 + 2] = 24; ip[i4 + 3] = Math.round(255 * edge);
+        }
+      }
+
+      // Upper/Lower Eyelashes & Double-Eyelid Crease (strictly outside sclera interior!)
+      if (a > 10 && sd > 0.90) {
+        const fa = Math.round(a * clamp((Math.sqrt(sd) - 0.90) * 14.0, 0, 1));
+        if (lum < 175) {
+          fp[i4] = r; fp[i4 + 1] = g; fp[i4 + 2] = b; fp[i4 + 3] = fa;
+        }
+      }
+    }
+  }
+  ctxSc.putImageData(dSc, 0, 0);
+  ctxIr.putImageData(dIr, 0, 0);
+  ctxHl.putImageData(dHl, 0, 0);
+  ctxFr.putImageData(dFr, 0, 0);
+
+  // Also create an eyelid skin shutter (exact skin color matching Aoi's face #FDEEE5)
+  // that descends smoothly during Jitome / Sleepy / Half-blink!
+  const cLid = makeCanvas(w, h);
+  const lctx = cLid.getContext('2d');
+  const grad = lctx.createLinearGradient(0, scy - sry, 0, scy + sry);
+  grad.addColorStop(0, '#FCEBE0');
+  grad.addColorStop(0.82, '#FDEEE4');
+  grad.addColorStop(1, '#EBC7B8');
+  lctx.fillStyle = grad;
+  lctx.fillRect(0, 0, w, h * 0.56);
+  // Crisp anime upper eyelid line at bottom edge of shutter
+  lctx.strokeStyle = '#1b1416';
+  lctx.lineWidth = Math.max(3, h * 0.045);
+  lctx.lineCap = 'round';
+  lctx.beginPath();
+  lctx.moveTo(w * 0.08, h * 0.54);
+  lctx.quadraticCurveTo(w * 0.5, h * 0.58, w * 0.92, h * 0.54);
+  lctx.stroke();
+
+  return { sclera: cSc, iris: cIr, hl: cHl, frame: cFr, lid: cLid };
+}
+
+// =========================================================================
+// 7. WEBGL ART MESH + WARP DEFORMER + CLIPPING MASK + MULTIPLY/SCREEN ENGINE
+// =========================================================================
+const glCanvas = document.getElementById('gl');
+const fxCanvas = document.getElementById('fx');
+const gl = glCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+const fxCtx = fxCanvas.getContext('2d');
+
+if (!gl) {
+  document.getElementById('status-pill').textContent = 'WebGL 不可用';
+  return;
+}
+
+const VS_SRC = `
+  attribute vec2 aPos;
+  attribute vec2 aUv;
+  attribute vec2 aMaskUv;
+  varying vec2 vUv;
+  varying vec2 vMaskUv;
+  void main() {
+    gl_Position = vec4(aPos.x * 2.0 - 1.0, 1.0 - aPos.y * 2.0, 0.0, 1.0);
+    vUv = aUv;
+    vMaskUv = aMaskUv;
+  }
+`;
+
+const FS_SRC = `
+  precision mediump float;
+  uniform sampler2D uTex;
+  uniform sampler2D uMask;
+  uniform float uHasMask;
+  uniform float uAlpha;
+  uniform vec3 uMultiply;
+  uniform vec3 uScreen;
+  varying vec2 vUv;
+  varying vec2 vMaskUv;
+  void main() {
+    vec4 tex = texture2D(uTex, vUv);
+    if (tex.a < 0.004) discard;
+    float maskA = 1.0;
+    if (uHasMask > 0.5) {
+      if (vMaskUv.x < 0.0 || vMaskUv.x > 1.0 || vMaskUv.y < 0.0 || vMaskUv.y > 1.0) discard;
+      maskA = texture2D(uMask, vMaskUv).a;
+      if (maskA < 0.004) discard;
+    }
+    // Live2D Multiply & Screen color (#16) on straight RGB, then output premultiplied
+    vec3 rgb = tex.rgb / max(tex.a, 0.0001);
+    rgb = rgb * uMultiply;
+    rgb = rgb + uScreen * (1.0 - rgb);
+    float a = tex.a * maskA * uAlpha;
+    gl_FragColor = vec4(rgb * a, a);
+  }
+`;
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
+gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+
+const loc = {
+  aPos: gl.getAttribLocation(prog, 'aPos'),
+  aUv: gl.getAttribLocation(prog, 'aUv'),
+  aMaskUv: gl.getAttribLocation(prog, 'aMaskUv'),
+  uTex: gl.getUniformLocation(prog, 'uTex'),
+  uMask: gl.getUniformLocation(prog, 'uMask'),
+  uHasMask: gl.getUniformLocation(prog, 'uHasMask'),
+  uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
+  uMultiply: gl.getUniformLocation(prog, 'uMultiply'),
+  uScreen: gl.getUniformLocation(prog, 'uScreen'),
+};
+
+function createTexture(source) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  return tex;
+}
+
+class ArtMesh {
+  constructor(name, tex, rect, cols, rows, extra = {}) {
+    this.name = name;
+    this.tex = tex;
+    this.x = rect.x / 100;
+    this.y = rect.y / 100;
+    this.w = rect.w / 100;
+    this.h = rect.h / 100;
+    this.cols = cols;
+    this.rows = rows;
+    this.extra = extra;
+    this.vCount = (cols + 1) * (rows + 1);
+    this.basePos = new Float32Array(this.vCount * 2);
+    this.pos = new Float32Array(this.vCount * 2);
+    this.uv = new Float32Array(this.vCount * 2);
+    this.maskUv = new Float32Array(this.vCount * 2);
+
+    let k = 0;
+    for (let r = 0; r <= rows; r++) {
+      const v = r / rows;
+      for (let c = 0; c <= cols; c++) {
+        const u = c / cols;
+        this.basePos[k * 2]     = this.x + u * this.w;
+        this.basePos[k * 2 + 1] = this.y + v * this.h;
+        this.uv[k * 2]          = u;
+        this.uv[k * 2 + 1]      = v;
+        this.maskUv[k * 2]      = u;
+        this.maskUv[k * 2 + 1]  = v;
+        k++;
+      }
+    }
+
+    const indices = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i0 = r * (cols + 1) + c;
+        const i1 = i0 + 1;
+        const i2 = i0 + (cols + 1);
+        const i3 = i2 + 1;
+        indices.push(i0, i1, i2, i1, i3, i2);
+      }
+    }
+    this.iCount = indices.length;
+    this.posBuf = gl.createBuffer();
+    this.uvBuf = gl.createBuffer();
+    this.maskUvBuf = gl.createBuffer();
+    this.idxBuf = gl.createBuffer();
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.uv, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.maskUvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.maskUv, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+  }
+
+  draw(alpha = 1, multiply = [1, 1, 1], screen = [0, 0, 0], maskTex = null) {
+    if (alpha <= 0.003) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.pos, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(loc.aPos);
+    gl.vertexAttribPointer(loc.aPos, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuf);
+    gl.enableVertexAttribArray(loc.aUv);
+    gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.maskUvBuf);
+    if (maskTex) gl.bufferData(gl.ARRAY_BUFFER, this.maskUv, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(loc.aMaskUv);
+    gl.vertexAttribPointer(loc.aMaskUv, 2, gl.FLOAT, false, 0, 0);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.uniform1i(loc.uTex, 0);
+
+    if (maskTex) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, maskTex);
+      gl.uniform1i(loc.uMask, 1);
+      gl.uniform1f(loc.uHasMask, 1.0);
+    } else {
+      gl.uniform1f(loc.uHasMask, 0.0);
+    }
+
+    gl.uniform1f(loc.uAlpha, alpha);
+    gl.uniform3fv(loc.uMultiply, multiply);
+    gl.uniform3fv(loc.uScreen, screen);
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
+    gl.drawElements(gl.TRIANGLES, this.iCount, gl.UNSIGNED_SHORT, 0);
+  }
+}
+
+// Aspect-corrected 2D rotation around pivot (px, py)
+function rotatePt(x, y, px, py, rad) {
+  if (Math.abs(rad) < 1e-6) return [x, y];
+  const dx = (x - px) * ASPECT;
+  const dy = y - py;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return [px + (dx * c - dy * s) / ASPECT, py + (dx * s + dy * c)];
+}
+
+// =========================================================================
+// 8. DEFORMATION PIPELINE: BODY + GLUE (#10) + HEAD 2.5D WARP (#04/#08)
+// =========================================================================
+const BODY_PIVOT = { x: 0.505, y: 0.88 };
+const NECK_PIVOT = { x: 0.505, y: 0.305 };
+const FACE_CENTER = { x: 0.505, y: 0.205 };
+
+function getRigState() {
+  const bx = P.BodyAngleX / 15; // -1..1
+  const bzRad = (P.BodyAngleZ * Math.PI) / 180;
+  const breath = (P.Breath - 0.5) * 2; // -1..1
+  const ax = P.AngleX / 30; // -1..1
+  const ay = P.AngleY / 30; // -1..1
+  const azRad = (P.AngleZ * Math.PI) / 180;
+  return { bx, bzRad, breath, ax, ay, azRad };
+}
+
+function transformBodyPoint(x, y, rig, zDepth = 0, hemFlex = 0) {
+  // Breathing vertical expansion from waist/hips up
+  const upperWeight = smoothstep(0.75, 0.32, y);
+  let nx = x;
+  let ny = y - rig.breath * 0.0048 * upperWeight;
+  // Subtle chest expansion on inhale
+  nx += (nx - 0.505) * rig.breath * 0.008 * upperWeight;
+
+  // Body Angle X (#20): pseudo-3D torso turn (near shoulder widens slightly, far foreshortens)
+  const dx = nx - 0.505;
+  const torsoW = smoothstep(0.95, 0.32, y);
+  nx += rig.bx * (0.015 * zDepth + 0.012) * torsoW;
+  nx = 0.505 + (nx - 0.505) * (1 - 0.045 * Math.abs(rig.bx) * torsoW) + rig.bx * 0.008 * dx * dx * torsoW;
+
+  // Lean back / forward (#57)
+  const lean = FX.bodyLean;
+  const sc = FX.bodyScale * (1 + lean * 0.055 * upperWeight);
+  nx = 0.505 + (nx - 0.505) * sc;
+  ny = BODY_PIVOT.y + (ny - BODY_PIVOT.y) * (1 - lean * 0.025 * upperWeight) + lean * 0.012 * upperWeight;
+
+  // Cardigan / hem physics sway (#58)
+  if (hemFlex > 0) {
+    nx += PHYS.hemX.x * 0.018 * hemFlex;
+    ny += Math.abs(PHYS.hemX.x) * 0.002 * hemFlex;
+  }
+
+  // Body rotation Z around hip/lower pivot
+  [nx, ny] = rotatePt(nx, ny, BODY_PIVOT.x, BODY_PIVOT.y, rig.bzRad);
+
+  // Whole-body vertical hop / walk / dance displacement
+  ny += FX.bodyY;
+  return [nx, ny];
+}
+
+// Compute displaced neck pivot in stage space so Head inherits Body seamlessly!
+function getNeckWorld(rig) {
+  return transformBodyPoint(NECK_PIVOT.x, NECK_PIVOT.y, rig, 0.2, 0);
+}
+
+// 2.5D Head Warp Deformer (#04 Warp Deformer + #07 Keyforms + #08 4-Corner Bilinear)
+function transformHeadPoint(x, y, rig, zDepth, extraDx = 0, extraDy = 0) {
+  const fcx = FACE_CENTER.x, fcy = FACE_CENTER.y;
+  const rx = 0.145, ry = 0.125;
+  let lx = (x - fcx) / rx;
+  let ly = (y - fcy) / ry;
+
+  // Spherical face curvature depth (center protrudes toward camera, edges recede)
+  const r2 = clamp(lx * lx * 0.36 + ly * ly * 0.34, 0, 0.92);
+  const zSurf = Math.sqrt(1.0 - r2);
+
+  // Horizontal turn (Angle X): differential parallax + asymmetric foreshortening
+  let wx = x + rig.ax * (0.024 * zDepth + 0.011 * zSurf);
+  // Perspective compression on far cheek, slight expansion on near cheek
+  const perspX = 1.0 - 0.095 * Math.abs(rig.ax) + 0.065 * rig.ax * clamp(lx, -1.2, 1.2);
+  wx = fcx + (wx - fcx) * (zDepth > 0.2 ? lerp(1, perspX, 0.72) : perspX);
+
+  // Vertical tilt (Angle Y): +1 look up, -1 look down
+  let wy = y - rig.ay * (0.019 * zDepth + 0.009 * zSurf);
+  // Subtle forehead/chin perspective pitch + 4-corner diagonal synthesis (#08: ax * ay)
+  wy += rig.ay * 0.006 * (lx * lx - 0.35);
+  wy += rig.ax * rig.ay * 0.0075 * lx;
+
+  // Headpat elastic squish (#摸摸头)
+  const sq = PHYS.pat.x;
+  if (Math.abs(sq) > 1e-4) {
+    wy = NECK_PIVOT.y + (wy - NECK_PIVOT.y) * (1 - sq * 0.085);
+    wx = NECK_PIVOT.x + (wx - NECK_PIVOT.x) * (1 + sq * 0.045);
+  }
+
+  wx += extraDx;
+  wy += extraDy;
+
+  // Head Rotation Deformer around Neck Pivot (#05)
+  [wx, wy] = rotatePt(wx, wy, NECK_PIVOT.x, NECK_PIVOT.y, rig.azRad);
+
+  // Attach to displaced Body Neck Pivot
+  const nw = getNeckWorld(rig);
+  wx += nw[0] - NECK_PIVOT.x;
+  wy += nw[1] - NECK_PIVOT.y;
+  // Also inherit subtle body Z rotation
+  [wx, wy] = rotatePt(wx, wy, nw[0], nw[1], rig.bzRad * 0.55);
+
+  return [wx, wy];
+}
+
+// =========================================================================
+// 9. BUILD ALL LAYER MESHES & LIGHTING PRESETS
+// =========================================================================
+const LIGHTING_PRESETS = {
+  daylight: { name: '☀️ 日光',  mul: [1.00, 1.00, 1.00], scr: [0.00, 0.00, 0.00], bg: 'cream' },
+  sunset:   { name: '🌇 黄昏',  mul: [1.04, 0.90, 0.80], scr: [0.09, 0.03, 0.00], bg: 'sunset' },
+  night:    { name: '🌙 月夜',  mul: [0.76, 0.82, 1.04], scr: [0.02, 0.04, 0.11], bg: 'night' },
+  sakura:   { name: '🌸 樱粉',  mul: [1.02, 0.95, 0.99], scr: [0.07, 0.02, 0.05], bg: 'sakura' },
+  retro:    { name: '📼 复古',  mul: [0.98, 0.94, 0.86], scr: [0.04, 0.03, 0.01], bg: 'cream' },
+  vivid:    { name: '✨ 通透',  mul: [1.03, 1.02, 1.03], scr: [0.04, 0.04, 0.05], bg: 'cream' },
+};
+
+const BG_PRESETS = [
+  { id: 'cream',  name: '暖米白' },
+  { id: 'sakura', name: '樱花粉' },
+  { id: 'sunset', name: '夕阳暖' },
+  { id: 'night',  name: '午夜蓝' },
+  { id: 'chroma', name: '绿幕 OBS' },
+];
+
+const meshes = {};
+const eyeData = {}; // Stores scleraTex + rects for Clipping Mask (#11)
+let ready = false;
+
+async function initAssets() {
+  const byName = {};
+  for (const it of L) byName[it.name] = it;
+
+  // Load all images concurrently
+  const imgs = {};
+  await Promise.all(L.map(async it => { imgs[it.name] = await loadImage(it.src); }));
+
+  const add = (name, img, rect, cols, rows, extra) => {
+    meshes[name] = new ArtMesh(name, createTexture(img), rect, cols, rows, extra);
+  };
+
+  // Backhair & Body
+  add('backhair', imgs.backhair, byName.backhair, 12, 14);
+  add('trousers', imgs.trousers, byName.trousers, 6, 8);
+  add('sweater',  imgs.sweater,  byName.sweater,  10, 12);
+  add('cardigan', imgs.cardigan, byName.cardigan, 12, 14);
+  add('arm_l',    imgs.arm_l,    byName.arm_l,    8, 14);
+  add('arm_r',    imgs.arm_r,    byName.arm_r,    8, 14);
+
+  // Head & Face
+  add('face',  imgs.face,  byName.face,  12, 12);
+  add('blush', imgs.blush, byName.blush, 6, 4);
+
+  // Eye Decomposition (#11 Clipping Mask + #22 Gaze + #28 Highlight Wobble!)
+  // If future updated asset pack provides native eye_l_sclera / eye_l_iris, use them automatically!
+  const eyeCfgs = {
+    l: { key: 'eye_l', icx: 84, icy: 71, irx: 32, iry: 35, scx: 81, scy: 73, srx: 46, sry: 34 },
+    r: { key: 'eye_r', icx: 61, icy: 69, irx: 32, iry: 35, scx: 63, scy: 71, srx: 47, sry: 34 },
+  };
+  for (const side of ['l', 'r']) {
+    const cfg = eyeCfgs[side];
+    const rect = byName[cfg.key];
+    const nativeSc = byName[`eye_${side}_sclera`];
+    const nativeIr = byName[`eye_${side}_iris`];
+    const nativeFr = byName[`eye_${side}_lash`] || byName[`eye_${side}_frame`];
+    const nativeHl = byName[`eye_${side}_hl`];
+    const parts = decomposeEyeImage(imgs[cfg.key], cfg);
+
+    if (nativeSc && nativeIr && nativeFr) {
+      const scTex = createTexture(imgs[nativeSc.name]);
+      eyeData[side] = {
+        native: true,
+        scleraTex: scTex,
+        rect: { x: nativeSc.x / 100, y: nativeSc.y / 100, w: nativeSc.w / 100, h: nativeSc.h / 100 },
+        icx: (nativeIr.x + nativeIr.w * 0.5) / 100,
+        icy: (nativeIr.y + nativeIr.h * 0.5) / 100,
+        gazeX: (nativeSc.w / 100) * 0.24,
+        gazeY: (nativeSc.h / 100) * 0.20,
+      };
+      meshes[`eye_${side}_sclera`] = new ArtMesh(`eye_${side}_sclera`, scTex, nativeSc, 8, 6);
+      meshes[`eye_${side}_iris`]   = new ArtMesh(`eye_${side}_iris`,   createTexture(imgs[nativeIr.name]), nativeIr, 8, 6);
+      meshes[`eye_${side}_hl`]     = new ArtMesh(`eye_${side}_hl`,     createTexture(nativeHl ? imgs[nativeHl.name] : parts.hl), nativeHl || rect, 6, 6);
+      meshes[`eye_${side}_lid`]    = new ArtMesh(`eye_${side}_lid`,    createTexture(parts.lid), nativeSc, 8, 4);
+      meshes[`eye_${side}_frame`]  = new ArtMesh(`eye_${side}_frame`,  createTexture(imgs[nativeFr.name]), nativeFr, 8, 6);
+    } else {
+      const scTex = createTexture(parts.sclera);
+      eyeData[side] = {
+        native: false,
+        scleraTex: scTex,
+        rect: { x: rect.x / 100, y: rect.y / 100, w: rect.w / 100, h: rect.h / 100 },
+        icx: rect.x / 100 + (cfg.icx / imgs[cfg.key].naturalWidth) * (rect.w / 100),
+        icy: rect.y / 100 + (cfg.icy / imgs[cfg.key].naturalHeight) * (rect.h / 100),
+        gazeX: (rect.w / 100) * 0.145,
+        gazeY: (rect.h / 100) * 0.115,
+      };
+      meshes[`eye_${side}_sclera`] = new ArtMesh(`eye_${side}_sclera`, scTex, rect, 8, 6);
+      meshes[`eye_${side}_iris`]   = new ArtMesh(`eye_${side}_iris`,   createTexture(parts.iris), rect, 8, 6);
+      meshes[`eye_${side}_hl`]     = new ArtMesh(`eye_${side}_hl`,     createTexture(parts.hl), rect, 6, 6);
+      meshes[`eye_${side}_lid`]    = new ArtMesh(`eye_${side}_lid`,    createTexture(parts.lid), rect, 8, 4);
+      meshes[`eye_${side}_frame`]  = new ArtMesh(`eye_${side}_frame`,  createTexture(parts.frame), rect, 8, 6);
+    }
+  }
+
+  // Use native independent closed eyes if provided, otherwise auto-split eyes_closed
+  if (byName.eye_closed_l && byName.eye_closed_r) {
+    add('eye_closed_l', imgs.eye_closed_l, byName.eye_closed_l, 8, 4);
+    add('eye_closed_r', imgs.eye_closed_r, byName.eye_closed_r, 8, 4);
+  } else {
+    const split = splitClosedEyes(imgs.eyes_closed, byName.eyes_closed);
+    add('eye_closed_l', split.left.img,  split.left,  8, 4);
+    add('eye_closed_r', split.right.img, split.right, 8, 4);
+  }
+
+  // Brows, Nose, Mouths
+  add('brow_l',       imgs.brow_l,       byName.brow_l,       8, 3);
+  add('brow_r',       imgs.brow_r,       byName.brow_r,       8, 3);
+  add('nose',         imgs.nose,         byName.nose,         4, 4);
+  add('mouth_closed', imgs.mouth_closed, byName.mouth_closed, 10, 6);
+  add('mouth_open',   imgs.mouth_open,   byName.mouth_open,   10, 6);
+
+  // Front & Side Hair
+  add('sidehair_l', imgs.sidehair_l, byName.sidehair_l, 8, 14);
+  add('sidehair_r', imgs.sidehair_r, byName.sidehair_r, 8, 14);
+  add('bangs',      imgs.bangs,      byName.bangs,      12, 8);
+
+  // Optional future sidehair_right if added later via build.py
+  if (byName.sidehair_right) {
+    add('sidehair_right', imgs.sidehair_right, byName.sidehair_right, 8, 14);
+  }
+
+  ready = true;
+}
+
+// =========================================================================
+// 10. PER-MESH DEFORMATION UPDATE
+// =========================================================================
+function updateMeshes(rig, time) {
+  // --- Backhair (#48 / #59 2-stage cascading pendulum mesh bend!) ---
+  {
+    const m = meshes.backhair;
+    const windWave = P.Wind * Math.sin(time * 3.1) * 0.012;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const u = m.uv[i * 2], v = m.uv[i * 2 + 1];
+      // Root follows head crown, lower hair lags behind with 2-stage pendulum + subtle flare
+      const midW = smoothstep(0.08, 0.55, v);
+      const tipW = Math.pow(v, 1.85);
+      const sideWave = Math.sin(time * 2.4 + u * 4.0 + v * 3.0) * (0.002 + P.Wind * 0.008) * tipW;
+      const swayX = PHYS.backMidX.x * 0.022 * midW + PHYS.backTipX.x * 0.036 * tipW + windWave * tipW + sideWave;
+      const bounceY = PHYS.backBounce.x * 0.012 * tipW;
+      // Crown stays glued to skull (+0.36); lower hair shifts to negative zDepth (-0.48) for true 3D parallax!
+      const crownZ = lerp(0.36, -0.48, smoothstep(0.12, 0.42, v));
+      const [hx, hy] = transformHeadPoint(bx, by, rig, crownZ, swayX, bounceY);
+      // Slight anchor softening near bottom so hair flows cleanly behind shoulders
+      const bodyPt = transformBodyPoint(bx, by, rig, -0.25, 0);
+      const blend = smoothstep(0.42, 0.95, v) * 0.35;
+      m.pos[i * 2]     = lerp(hx, bodyPt[0] + swayX, blend);
+      m.pos[i * 2 + 1] = lerp(hy, bodyPt[1] + bounceY, blend);
+    }
+  }
+
+  // --- Trousers ---
+  {
+    const m = meshes.trousers;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const [tx, ty] = transformBodyPoint(bx, by, rig, 0.1, 0);
+      m.pos[i * 2] = tx; m.pos[i * 2 + 1] = ty;
+    }
+  }
+
+  // --- Sweater WITH NECK GLUE (#10 グルー!) ---
+  {
+    const m = meshes.sweater;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const [tx, ty] = transformBodyPoint(bx, by, rig, 0.25, 0);
+      // Glue band: neck top (by < 0.345) tracks head rotation & turn so neck NEVER cracks apart!
+      const glueW = smoothstep(0.348, 0.285, by);
+      if (glueW > 0.001) {
+        const [hx, hy] = transformHeadPoint(bx, by, rig, 0.18, 0, 0);
+        m.pos[i * 2]     = lerp(tx, hx, glueW * 0.85);
+        m.pos[i * 2 + 1] = lerp(ty, hy, glueW * 0.85);
+      } else {
+        m.pos[i * 2] = tx; m.pos[i * 2 + 1] = ty;
+      }
+    }
+  }
+
+  // --- Cardigan WITH HEM SWAY (#58 裾の揺れ) ---
+  {
+    const m = meshes.cardigan;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const v = m.uv[i * 2 + 1];
+      const hemFlex = Math.pow(smoothstep(0.45, 1.0, v), 1.6);
+      const [tx, ty] = transformBodyPoint(bx, by, rig, 0.42, hemFlex);
+      m.pos[i * 2] = tx; m.pos[i * 2 + 1] = ty;
+    }
+  }
+
+  // --- Arms L & R WITH SHOULDER ROTATION DEFORMER (#05) & GLUE (#10) + WAVE (#53) ---
+  const armSpecs = [
+    { name: 'arm_l', px: 0.305, py: 0.372, rot: FX.armLRot, bend: FX.armLBend, sign: -1 },
+    { name: 'arm_r', px: 0.695, py: 0.368, rot: FX.armRRot, bend: FX.armRBend, sign:  1 },
+  ];
+  for (const a of armSpecs) {
+    const m = meshes[a.name];
+    // Subtle breathing/body counter-sway
+    const breathRot = a.sign * rig.breath * 0.018 + rig.bzRad * 0.25;
+    const totalRot = a.rot + breathRot;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const v = m.uv[i * 2 + 1];
+      // Forearm bend below elbow (v > 0.42) for cute waving motion (#53)
+      let axp = bx, ayp = by;
+      if (Math.abs(a.bend) > 1e-4 && v > 0.38) {
+        const elbowW = smoothstep(0.38, 0.56, v);
+        const [ex, ey] = rotatePt(axp, ayp, a.px + a.sign * 0.015, a.py + 0.23, a.bend);
+        axp = lerp(axp, ex, elbowW);
+        ayp = lerp(ayp, ey, elbowW);
+      }
+      // Shoulder rotation with top shoulder Glue (#10) so sleeve stays stitched to cardigan
+      const glue = smoothstep(0.0, 0.14, v);
+      const [rx, ry] = rotatePt(axp, ayp, a.px, a.py, totalRot * glue);
+      const [tx, ty] = transformBodyPoint(rx, ry, rig, 0.38, 0);
+      m.pos[i * 2] = tx; m.pos[i * 2 + 1] = ty;
+    }
+  }
+
+  // --- Face (#04 Warp Deformer + #08 4-Corner Synthesis) ---
+  {
+    const m = meshes.face;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const [hx, hy] = transformHeadPoint(bx, by, rig, 0.35);
+      m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+    }
+  }
+
+  // --- Blush (#39) ---
+  {
+    const m = meshes.blush;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const [hx, hy] = transformHeadPoint(bx, by, rig, 0.72);
+      m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+    }
+  }
+
+  // --- Eyes L & R (#11 Clipping Mask, #13 Blink, #22 Gaze, #23 Wink, #24 Smile, #25 Jitome, #26 Wide, #27 Pupil, #28 Highlight) ---
+  for (const side of ['l', 'r']) {
+    const open = clamp(side === 'l' ? P.EyeLOpen : P.EyeROpen, 0, 1.3);
+    const ed = eyeData[side];
+    const r = ed.rect;
+    const eyeCy = r.y + r.h * 0.56;
+    const eyeCx = r.x + r.w * 0.5;
+    // Vertical eye-opening scale for sclera & lash frame
+    const openScaleY = open > 1.0 ? 1.0 + (open - 1.0) * 0.42 : lerp(0.18, 1.0, smoothstep(0.08, 1.0, open));
+    // Smile cheek lift
+    const smileLift = P.EyeSmile * 0.003;
+
+    // 1) Sclera & Lash Frame
+    for (const partName of [`eye_${side}_sclera`, `eye_${side}_frame`]) {
+      const m = meshes[partName];
+      for (let i = 0; i < m.vCount; i++) {
+        const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+        const u = m.uv[i * 2], v = m.uv[i * 2 + 1];
+        // Squash from upper eyelid downward as eye closes
+        let ey = eyeCy + (by - eyeCy) * openScaleY - smileLift;
+        // Flat top curve for Jitome (#25) or heavy droop for Sleepy (#41)
+        if (FX.jitome > 0.01 && v < 0.5) {
+          ey += FX.jitome * (0.5 - v) * r.h * 0.22;
+        }
+        const [hx, hy] = transformHeadPoint(bx, ey, rig, 0.86);
+        m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+      }
+    }
+
+    // 2) Iris & Highlight — WITH TRUE CLIPPING MASK (#11) + Gaze (#22) + Pupil Scale (#27) + Highlight Wobble (#28)!
+    const gazeDx = P.EyeBallX * ed.gazeX;
+    const gazeDy = P.EyeBallY * ed.gazeY;
+    const pScale = P.PupilScale;
+    const icx = ed.icx;
+    const icy = ed.icy;
+
+    const irisLayers = [
+      { m: meshes[`eye_${side}_iris`], dx: gazeDx, dy: gazeDy, sc: pScale },
+      { m: meshes[`eye_${side}_hl`],   dx: gazeDx * 1.12 + PHYS.hlX.x * ed.gazeX * 0.45, dy: gazeDy * 1.12 + PHYS.hlY.x * ed.gazeY * 0.45, sc: lerp(1, pScale, 0.55) },
+    ];
+    for (const il of irisLayers) {
+      const m = il.m;
+      for (let i = 0; i < m.vCount; i++) {
+        const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+        // Scale around iris center + shift by gaze
+        const sx = icx + (bx - icx) * il.sc + il.dx;
+        const sy = icy + (by - icy) * il.sc + il.dy;
+        // Mask UV in sclera-local coordinates BEFORE head warp so clipping mask is 100% exact!
+        const mu = (sx - r.x) / r.w;
+        const mv = (sy - r.y) / r.h;
+        m.maskUv[i * 2]     = mu;
+        m.maskUv[i * 2 + 1] = mv;
+        // Apply identical eye squash + head warp
+        const ey = eyeCy + (sy - eyeCy) * openScaleY - smileLift;
+        const [hx, hy] = transformHeadPoint(sx, ey, rig, 0.87);
+        m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+      }
+    }
+
+    // 3) Eyelid Skin Shutter (clipped to sclera for Jitome #25 / Sleepy #41!)
+    {
+      const m = meshes[`eye_${side}_lid`];
+      const drop = clamp(FX.jitome * 0.44 + FX.sleepy * 0.52, 0, 0.65);
+      for (let i = 0; i < m.vCount; i++) {
+        const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+        const sy = by + (drop - 0.52) * r.h;
+        m.maskUv[i * 2]     = (bx - r.x) / r.w;
+        m.maskUv[i * 2 + 1] = (sy - r.y) / r.h;
+        const ey = eyeCy + (sy - eyeCy) * openScaleY - smileLift;
+        const [hx, hy] = transformHeadPoint(bx, ey, rig, 0.875);
+        m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+      }
+    }
+
+    // 4) Closed / Smiling Crescent Eye (#13 Blink, #23 Wink, #24 Smiling Eye)
+    {
+      const m = meshes[`eye_closed_${side}`];
+      const cy = m.y + m.h * 0.5;
+      for (let i = 0; i < m.vCount; i++) {
+        const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+        const u = m.uv[i * 2];
+        // Curve slightly higher in middle when smiling (#24)
+        const arch = P.EyeSmile * Math.sin(u * Math.PI) * -0.0038;
+        const [hx, hy] = transformHeadPoint(bx, by + arch - smileLift, rig, 0.87);
+        m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+      }
+    }
+  }
+
+  // --- Eyebrows L & R (#30 Raise/Lower, #31 Angry, #32 Troubled) ---
+  for (const side of ['l', 'r']) {
+    const m = meshes[`brow_${side}`];
+    const browY = side === 'l' ? P.BrowLY : P.BrowRY;
+    const form = P.BrowForm; // -1 troubled (ハ), +1 angry (V)
+    const cx = m.x + m.w * 0.5, cy = m.y + m.h * 0.5;
+    // Inner end is u=1 for left brow, u=0 for right brow
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const u = m.uv[i * 2];
+      const inner = side === 'l' ? (u - 0.5) * 2 : (0.5 - u) * 2; // -1 outer .. +1 inner
+      // Angry (+1): inner goes DOWN, outer goes UP. Troubled (-1): inner goes UP, outer goes DOWN.
+      const tiltDy = form * inner * 0.0068;
+      const archDy = -Math.abs(form) * (1 - inner * inner) * 0.0018;
+      const liftDy = -browY * 0.0085;
+      const [hx, hy] = transformHeadPoint(bx, by + liftDy + tiltDy + archDy, rig, 0.89);
+      m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+    }
+  }
+
+  // --- Nose (highest forward Z-depth for authentic 2.5D head turn!) ---
+  {
+    const m = meshes.nose;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const [hx, hy] = transformHeadPoint(bx, by, rig, 1.06);
+      m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+    }
+  }
+
+  // --- Mouth Closed & Mouth Open (#33 Open, #34 Vowels あいうえお, #35 Smile, #36 Angry, #37 Pokan) ---
+  const mOpen = clamp(P.MouthOpenY, 0, 1);
+  const mForm = P.MouthForm;   // -1 frown .. +1 smile
+  const mWidth = P.MouthWidth; // -1 narrow 'u'/'o' .. +1 wide 'i'
+
+  for (const name of ['mouth_closed', 'mouth_open']) {
+    const m = meshes[name];
+    const cx = m.x + m.w * 0.5, cy = m.y + m.h * 0.45;
+    const isOpen = name === 'mouth_open';
+    const scaleX = 1.0 + mWidth * 0.24 + mForm * 0.08;
+    const scaleY = isOpen ? lerp(0.32, 1.18, mOpen) * (1 - mWidth * 0.14) : (1.0 - mOpen * 0.35);
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const u = m.uv[i * 2];
+      const edge = Math.abs(u - 0.5) * 2; // 0 center .. 1 corners
+      let mx = cx + (bx - cx) * scaleX;
+      let my = cy + (by - cy) * scaleY;
+      // Curve corners up for smile (#35), down for angry/troubled (#36)
+      my += -mForm * (edge * edge) * 0.0052;
+      const [hx, hy] = transformHeadPoint(mx, my, rig, 0.93);
+      m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+    }
+  }
+
+  // --- Sidehair L & R (#46 横髪の揺れ) ---
+  const sideSpecs = [
+    { name: 'sidehair_l', spring: PHYS.sideLX, phase: 0.0, z: 0.62, amp: 0.032 },
+    { name: 'sidehair_r', spring: PHYS.sideRX, phase: 1.3, z: 0.66, amp: 0.028 },
+  ];
+  if (meshes.sidehair_right) {
+    sideSpecs.push({ name: 'sidehair_right', spring: PHYS.sideRX, phase: 2.1, z: 0.64, amp: 0.032 });
+  }
+  for (const s of sideSpecs) {
+    const m = meshes[s.name];
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const v = m.uv[i * 2 + 1];
+      const bend = Math.pow(v, 1.75);
+      const breeze = (0.0018 + P.Wind * 0.011) * Math.sin(time * 2.7 + s.phase + v * 2.5) * bend;
+      const dx = s.spring.x * s.amp * bend + breeze;
+      const dy = PHYS.backBounce.x * 0.006 * bend;
+      // Top crown (sidehair_r starts at y=1.07%) stays glued at crownZ=0.36 to match backhair!
+      const z = s.name === 'sidehair_r' ? lerp(0.36, s.z, smoothstep(0.08, 0.30, v)) : s.z;
+      const [hx, hy] = transformHeadPoint(bx, by, rig, z, dx, dy);
+      m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+    }
+  }
+
+  // --- Bangs (#45 前髪の揺れ) ---
+  {
+    const m = meshes.bangs;
+    for (let i = 0; i < m.vCount; i++) {
+      const bx = m.basePos[i * 2], by = m.basePos[i * 2 + 1];
+      const u = m.uv[i * 2], v = m.uv[i * 2 + 1];
+      const tip = Math.pow(v, 1.85);
+      const wave = Math.sin(time * 3.4 + u * 5.0) * (0.0014 + P.Wind * 0.009) * tip;
+      const dx = PHYS.bangsX.x * 0.018 * tip + wave;
+      const dy = PHYS.bangsY.x * 0.008 * tip;
+      const [hx, hy] = transformHeadPoint(bx, by, rig, 0.96, dx, dy);
+      m.pos[i * 2] = hx; m.pos[i * 2 + 1] = hy;
+    }
+  }
+}
+
+// =========================================================================
+// 11. 2D OVERLAY FX (Eyes FX #29/#40/#42-#44, Tongue #38, Glasses #60, Wireframe #03)
+// =========================================================================
+function drawOverlays(rig, time) {
+  const W = fxCanvas.width, H = fxCanvas.height;
+  fxCtx.clearRect(0, 0, W, H);
+  if (!ready) return;
+
+  const toPx = (pt) => [pt[0] * W, pt[1] * H];
+  const headCenter = transformHeadPoint(FACE_CENTER.x, FACE_CENTER.y, rig, 0.9);
+  const headRot = rig.azRad + rig.bzRad * 0.55;
+
+  // --- Tongue-out (#38 舌出し) ---
+  if (FX.tongue > 0.05 && P.MouthOpenY > 0.15) {
+    const mp = toPx(transformHeadPoint(0.506, 0.273, rig, 0.94));
+    fxCtx.save();
+    fxCtx.translate(mp[0], mp[1]);
+    fxCtx.rotate(headRot);
+    fxCtx.globalAlpha = clamp(FX.tongue * P.MouthOpenY * 1.4, 0, 1);
+    const rw = W * 0.017, rh = H * 0.017 * clamp(P.MouthOpenY * 1.2, 0.4, 1.15);
+    fxCtx.fillStyle = '#f28b99';
+    fxCtx.strokeStyle = '#3b1e23';
+    fxCtx.lineWidth = Math.max(1.5, W * 0.0022);
+    fxCtx.beginPath();
+    fxCtx.moveTo(-rw, -rh * 0.2);
+    fxCtx.quadraticCurveTo(-rw * 1.05, rh * 1.2, 0, rh * 1.3);
+    fxCtx.quadraticCurveTo(rw * 1.05, rh * 1.2, rw, -rh * 0.2);
+    fxCtx.closePath();
+    fxCtx.fill();
+    fxCtx.stroke();
+    // Cute tongue center crease
+    fxCtx.beginPath();
+    fxCtx.moveTo(0, rh * 0.05);
+    fxCtx.lineTo(0, rh * 0.85);
+    fxCtx.strokeStyle = 'rgba(130,35,50,0.45)';
+    fxCtx.stroke();
+    fxCtx.restore();
+  }
+
+  // --- Eye FX: Teary (#29), Heart (#42), Star (#42), Sparkle (#44), Dizzy (#43) ---
+  const eyeCenters = [
+    { side: 'l', x: 0.440, y: 0.205, open: P.EyeLOpen },
+    { side: 'r', x: 0.566, y: 0.199, open: P.EyeROpen },
+  ];
+  for (const ec of eyeCenters) {
+    if (ec.open < 0.22) continue;
+    const gx = P.EyeBallX * 0.009, gy = P.EyeBallY * 0.006;
+    const p = toPx(transformHeadPoint(ec.x + gx, ec.y + gy, rig, 0.89));
+    const rad = W * 0.022 * P.PupilScale;
+
+    // Heart Eyes (#42)
+    if (FX.heartEye > 0.02) {
+      fxCtx.save();
+      fxCtx.translate(p[0], p[1] + rad * 0.1);
+      fxCtx.rotate(headRot);
+      fxCtx.globalAlpha = FX.heartEye * clamp(ec.open, 0, 1);
+      const s = rad * (0.58 + 0.06 * Math.sin(time * 7));
+      fxCtx.fillStyle = '#ff4d84';
+      fxCtx.beginPath();
+      fxCtx.moveTo(0, s * 0.72);
+      fxCtx.bezierCurveTo(-s * 1.15, s * 0.05, -s * 0.95, -s * 0.95, 0, -s * 0.28);
+      fxCtx.bezierCurveTo(s * 0.95, -s * 0.95, s * 1.15, s * 0.05, 0, s * 0.72);
+      fxCtx.fill();
+      fxCtx.restore();
+    }
+
+    // Star Eyes (#42)
+    if (FX.starEye > 0.02) {
+      fxCtx.save();
+      fxCtx.translate(p[0], p[1]);
+      fxCtx.rotate(headRot + Math.sin(time * 4) * 0.14);
+      fxCtx.globalAlpha = FX.starEye * clamp(ec.open, 0, 1);
+      const s = rad * (0.72 + 0.08 * Math.sin(time * 8));
+      fxCtx.fillStyle = '#ffd644';
+      fxCtx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const rr = k % 2 === 0 ? s : s * 0.34;
+        const ang = (k * Math.PI) / 4;
+        const sx = Math.cos(ang) * rr, sy = Math.sin(ang) * rr;
+        k === 0 ? fxCtx.moveTo(sx, sy) : fxCtx.lineTo(sx, sy);
+      }
+      fxCtx.closePath();
+      fxCtx.fill();
+      fxCtx.restore();
+    }
+
+    // Dizzy Spiral Eyes (#43 ぐるぐる目)
+    if (FX.dizzyEye > 0.02) {
+      fxCtx.save();
+      fxCtx.translate(p[0], p[1]);
+      fxCtx.rotate(headRot + time * (ec.side === 'l' ? 5.5 : -5.5));
+      fxCtx.globalAlpha = FX.dizzyEye;
+      fxCtx.fillStyle = '#fff';
+      fxCtx.beginPath();
+      fxCtx.arc(0, 0, rad * 1.05, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.strokeStyle = '#4e3c8a';
+      fxCtx.lineWidth = Math.max(2, W * 0.003);
+      fxCtx.beginPath();
+      for (let a = 0; a < Math.PI * 5.2; a += 0.18) {
+        const rr = (a / (Math.PI * 5.2)) * rad * 0.92;
+        const sx = Math.cos(a) * rr, sy = Math.sin(a) * rr;
+        a === 0 ? fxCtx.moveTo(sx, sy) : fxCtx.lineTo(sx, sy);
+      }
+      fxCtx.stroke();
+      fxCtx.restore();
+    }
+
+    // Teary Eyes (#29 涙目)
+    if (FX.tears > 0.02) {
+      const tp = toPx(transformHeadPoint(ec.x, ec.y + 0.017, rig, 0.90));
+      fxCtx.save();
+      fxCtx.translate(tp[0], tp[1]);
+      fxCtx.rotate(headRot);
+      fxCtx.globalAlpha = FX.tears * 0.85;
+      const shim = 1 + 0.14 * Math.sin(time * 6 + (ec.side === 'l' ? 0 : 1.5));
+      fxCtx.fillStyle = 'rgba(185,232,255,0.88)';
+      fxCtx.beginPath();
+      fxCtx.ellipse(0, 0, rad * 0.85 * shim, rad * 0.28, 0, 0, Math.PI * 2);
+      fxCtx.fill();
+      // Falling shimmering droplet
+      const dropT = (time * 0.7 + (ec.side === 'l' ? 0 : 0.5)) % 1;
+      const dropY = dropT * H * 0.036;
+      fxCtx.globalAlpha = FX.tears * (1 - dropT);
+      fxCtx.beginPath();
+      fxCtx.arc((ec.side === 'l' ? -rad * 0.5 : rad * 0.5), dropY, rad * 0.22, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.restore();
+    }
+  }
+
+  // Sparkle Aura (#44 キラキラ目)
+  if (FX.sparkleEye > 0.02) {
+    const spots = [[0.38, 0.165, 1.0], [0.625, 0.16, 0.85], [0.505, 0.135, 0.75]];
+    for (let i = 0; i < spots.length; i++) {
+      const [sx, sy, sc] = spots[i];
+      const sp = toPx(transformHeadPoint(sx, sy, rig, 0.96));
+      const pulse = 0.65 + 0.35 * Math.sin(time * 5.2 + i * 2.1);
+      drawStar4(fxCtx, sp[0], sp[1], W * 0.014 * sc * pulse, FX.sparkleEye * pulse, '#ffde59');
+    }
+  }
+
+  // Gloom Blue Forehead + Sweatdrop (#40 汗・青ざめ連動)
+  if (FX.gloom > 0.02) {
+    const gp = toPx(transformHeadPoint(0.50, 0.155, rig, 0.92));
+    fxCtx.save();
+    fxCtx.translate(gp[0], gp[1]);
+    fxCtx.rotate(headRot);
+    const rw = W * 0.11, rh = H * 0.055;
+    const g = fxCtx.createLinearGradient(0, -rh, 0, rh);
+    g.addColorStop(0, `rgba(55,88,165,${0.52 * FX.gloom})`);
+    g.addColorStop(1, 'rgba(55,88,165,0)');
+    fxCtx.fillStyle = g;
+    fxCtx.beginPath();
+    fxCtx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+    fxCtx.fill();
+    // Anime vertical gloom lines
+    fxCtx.strokeStyle = `rgba(36,52,115,${0.55 * FX.gloom})`;
+    fxCtx.lineWidth = Math.max(1.5, W * 0.002);
+    for (let k = -3; k <= 3; k++) {
+      fxCtx.beginPath();
+      fxCtx.moveTo(k * rw * 0.25, -rh * 0.75);
+      fxCtx.lineTo(k * rw * 0.25, rh * 0.15);
+      fxCtx.stroke();
+    }
+    fxCtx.restore();
+  }
+  if (FX.sweat > 0.02) {
+    const slide = Math.sin(time * 3.5) * 0.003;
+    const sw = toPx(transformHeadPoint(0.618, 0.158 + slide, rig, 0.95));
+    fxCtx.save();
+    fxCtx.translate(sw[0], sw[1]);
+    fxCtx.rotate(headRot);
+    fxCtx.globalAlpha = FX.sweat;
+    const s = W * 0.014;
+    fxCtx.fillStyle = '#9cd9ff';
+    fxCtx.strokeStyle = '#2d4b73';
+    fxCtx.lineWidth = Math.max(1.5, W * 0.002);
+    fxCtx.beginPath();
+    fxCtx.moveTo(0, -s * 1.45);
+    fxCtx.quadraticCurveTo(s * 1.15, s * 0.25, 0, s * 1.15);
+    fxCtx.quadraticCurveTo(-s * 1.15, s * 0.25, 0, -s * 1.45);
+    fxCtx.fill();
+    fxCtx.stroke();
+    fxCtx.restore();
+  }
+
+  // --- Part Toggles (#60 パーツ切替): Retro Round Glasses & Red Hairpin ---
+  if (OPTS.showGlasses) {
+    const lp = toPx(transformHeadPoint(0.436, 0.203, rig, 0.97));
+    const rp = toPx(transformHeadPoint(0.568, 0.198, rig, 0.97));
+    const radius = Math.hypot(rp[0] - lp[0], rp[1] - lp[1]) * 0.37;
+    fxCtx.save();
+    fxCtx.strokeStyle = '#3a2420';
+    fxCtx.lineWidth = Math.max(2.2, W * 0.0038);
+    fxCtx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (const pt of [lp, rp]) {
+      fxCtx.beginPath();
+      fxCtx.arc(pt[0], pt[1], radius, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.stroke();
+      // Subtle lens glare
+      fxCtx.beginPath();
+      fxCtx.strokeStyle = 'rgba(255,255,255,0.55)';
+      fxCtx.lineWidth = Math.max(1.5, W * 0.0022);
+      fxCtx.arc(pt[0], pt[1], radius * 0.72, -2.5, -1.7);
+      fxCtx.stroke();
+      fxCtx.strokeStyle = '#3a2420';
+      fxCtx.lineWidth = Math.max(2.2, W * 0.0038);
+    }
+    // Bridge
+    const midX = (lp[0] + rp[0]) * 0.5, midY = (lp[1] + rp[1]) * 0.5;
+    fxCtx.beginPath();
+    fxCtx.moveTo(lp[0] + radius, lp[1]);
+    fxCtx.quadraticCurveTo(midX, midY - radius * 0.25, rp[0] - radius, rp[1]);
+    fxCtx.stroke();
+    fxCtx.restore();
+  }
+
+  if (OPTS.showHairpin) {
+    const hp = toPx(transformHeadPoint(0.592, 0.118, rig, 0.98, PHYS.bangsX.x * 0.006, 0));
+    fxCtx.save();
+    fxCtx.translate(hp[0], hp[1]);
+    fxCtx.rotate(headRot + 0.36);
+    const pw = W * 0.036, ph = H * 0.0085;
+    fxCtx.fillStyle = '#c83447';
+    fxCtx.strokeStyle = '#231418';
+    fxCtx.lineWidth = Math.max(1.8, W * 0.0025);
+    fxCtx.beginPath();
+    fxCtx.roundRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
+    fxCtx.fill();
+    fxCtx.stroke();
+    // Gloss dot
+    fxCtx.fillStyle = 'rgba(255,255,255,0.75)';
+    fxCtx.beginPath();
+    fxCtx.arc(-pw * 0.2, -ph * 0.12, ph * 0.2, 0, Math.PI * 2);
+    fxCtx.fill();
+    fxCtx.restore();
+  }
+
+  // --- Floating Particles (Hearts / Sparkles / Music Notes / Zzz) ---
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    const alpha = Math.sin(clamp(pt.life / pt.maxLife, 0, 1) * Math.PI);
+    const px = pt.x * W, py = pt.y * H;
+    fxCtx.save();
+    fxCtx.translate(px, py);
+    fxCtx.rotate(pt.rot);
+    fxCtx.globalAlpha = alpha;
+    if (pt.type === 'heart') {
+      const s = pt.size * 0.55;
+      fxCtx.fillStyle = '#e8486b';
+      fxCtx.beginPath();
+      fxCtx.moveTo(0, s * 0.7);
+      fxCtx.bezierCurveTo(-s * 1.2, 0, -s, -s, 0, -s * 0.3);
+      fxCtx.bezierCurveTo(s, -s, s * 1.2, 0, 0, s * 0.7);
+      fxCtx.fill();
+    } else if (pt.type === 'sparkle') {
+      drawStar4(fxCtx, 0, 0, pt.size * 0.65, alpha, '#ffca3a');
+    } else if (pt.type === 'note') {
+      fxCtx.font = `700 ${Math.round(pt.size * 1.2)}px sans-serif`;
+      fxCtx.fillStyle = '#b03040';
+      fxCtx.fillText('♪', -pt.size * 0.3, pt.size * 0.3);
+    } else if (pt.type === 'zzz') {
+      fxCtx.font = `700 ${Math.round(pt.size * 1.1)}px sans-serif`;
+      fxCtx.fillStyle = '#5c72b8';
+      fxCtx.fillText('Z', -pt.size * 0.3, pt.size * 0.3);
+    }
+    fxCtx.restore();
+  }
+
+  // --- Art Mesh & Warp Deformer Wireframe Debug (#03 / #04) ---
+  if (OPTS.wireframe) {
+    const debugMeshes = [
+      { m: meshes.face,     col: 'rgba(56,162,255,0.48)' },
+      { m: meshes.bangs,    col: 'rgba(255,95,130,0.45)' },
+      { m: meshes.backhair, col: 'rgba(130,90,255,0.32)' },
+      { m: meshes.cardigan, col: 'rgba(46,196,130,0.36)' },
+      { m: meshes.sweater,  col: 'rgba(255,180,50,0.38)' },
+    ];
+    fxCtx.save();
+    fxCtx.lineWidth = 1;
+    for (const dm of debugMeshes) {
+      const m = dm.m;
+      if (!m) continue;
+      fxCtx.strokeStyle = dm.col;
+      fxCtx.beginPath();
+      for (let r = 0; r <= m.rows; r++) {
+        for (let c = 0; c <= m.cols; c++) {
+          const i = r * (m.cols + 1) + c;
+          const x = m.pos[i * 2] * W, y = m.pos[i * 2 + 1] * H;
+          if (c < m.cols) {
+            const j = i + 1;
+            fxCtx.moveTo(x, y); fxCtx.lineTo(m.pos[j * 2] * W, m.pos[j * 2 + 1] * H);
+          }
+          if (r < m.rows) {
+            const j = i + (m.cols + 1);
+            fxCtx.moveTo(x, y); fxCtx.lineTo(m.pos[j * 2] * W, m.pos[j * 2 + 1] * H);
+          }
+        }
+      }
+      fxCtx.stroke();
+    }
+    // Draw Neck & Shoulder Rotation Deformer Pivots (#05)
+    const nw = toPx(getNeckWorld(rig));
+    fxCtx.fillStyle = '#ff3366';
+    fxCtx.beginPath(); fxCtx.arc(nw[0], nw[1], 5, 0, Math.PI * 2); fxCtx.fill();
+    fxCtx.restore();
+  }
+}
+
+function drawStar4(ctx, x, y, r, alpha, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const rr = k % 2 === 0 ? r : r * 0.28;
+    const a = (k * Math.PI) / 4;
+    k === 0 ? ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// =========================================================================
+// 12. POINTER TRACKING, NATURAL BLINK & MAIN ANIMATION LOOP
+// =========================================================================
+const stageWrap = document.getElementById('stage-wrap');
+let ptrTx = 0, ptrTy = 0, ptrX = 0, ptrY = 0;
+let isPetting = false, petEnergy = 0, lastPetX = 0;
+
+function getStageNorm(e) {
+  const r = stageWrap.getBoundingClientRect();
+  const cx = e.touches ? e.touches[0].clientX : e.clientX;
+  const cy = e.touches ? e.touches[0].clientY : e.clientY;
+  return { u: (cx - r.left) / r.width, v: (cy - r.top) / r.height };
+}
+
+window.addEventListener('pointermove', (e) => {
+  const { u, v } = getStageNorm(e);
+  ptrTx = clamp(u * 2 - 1, -1.2, 1.2);
+  ptrTy = clamp(v * 2 - 1, -1.2, 1.2);
+
+  // Interactive Headpat rub on top of head!
+  if (isPetting && u > 0.30 && u < 0.70 && v > 0.01 && v < 0.22) {
+    const dist = Math.abs(u - lastPetX);
+    lastPetX = u;
+    petEnergy = clamp(petEnergy + dist * 6.5, 0, 1.2);
+    PHYS.pat.v += dist * 24;
+    PHYS.bangsX.v += (u - 0.5) * 18;
+    if (Math.random() < dist * 6) spawnParticles('heart', 1, u, v);
+  }
+});
+
+stageWrap.addEventListener('pointerdown', (e) => {
+  const { u, v } = getStageNorm(e);
+  // Head crown zone -> Headpat (摸摸头)
+  if (u > 0.32 && u < 0.68 && v > 0.02 && v < 0.16) {
+    isPetting = true;
+    lastPetX = u;
+    playMotion('headpat');
+    return;
+  }
+  // Eye zone -> Wink (#23)
+  if (u > 0.37 && u < 0.63 && v >= 0.16 && v < 0.235) {
+    playMotion('wink');
+    return;
+  }
+  // Cheek zone -> Shy blush reaction (#39)
+  if (u > 0.37 && u < 0.63 && v >= 0.235 && v < 0.285) {
+    setExpression('shy');
+    showBubble('唔…别戳脸颊啦！', 2000);
+    return;
+  }
+  // Hand / Arm zone -> Wave (#53)
+  if ((u < 0.36 || u > 0.64) && v > 0.34 && v < 0.94) {
+    playMotion('wave');
+  }
+});
+
+window.addEventListener('pointerup', () => { isPetting = false; });
+
+// Natural Blink scheduler (#13 まばたき: fast close, softer open, occasional double blink!)
+let blinkState = { phase: 0, active: false, nextAt: 2.2, doubleQueued: false };
+function triggerBlink(doubleChance = 0.22) {
+  if (blinkState.active) return;
+  blinkState.active = true;
+  blinkState.phase = 0;
+  blinkState.doubleQueued = Math.random() < doubleChance;
+}
+
+function resizeCanvases() {
+  const rect = stageWrap.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(2, Math.round(rect.width * dpr));
+  const h = Math.max(2, Math.round(rect.height * dpr));
+  if (glCanvas.width !== w || glCanvas.height !== h) {
+    glCanvas.width = w; glCanvas.height = h;
+    fxCanvas.width = w; fxCanvas.height = h;
+    gl.viewport(0, 0, w, h);
+  }
+}
+window.addEventListener('resize', resizeCanvases);
+resizeCanvases();
+
+let lastTs = performance.now();
+let elapsed = 0;
+
+function renderFrame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  elapsed += dt;
+
+  resizeCanvases();
+
+  // Smooth pointer follow
+  const trackSpeed = 1 - Math.exp(-8.5 * dt);
+  ptrX = lerp(ptrX, OPTS.track ? ptrTx : 0, trackSpeed);
+  ptrY = lerp(ptrY, OPTS.track ? ptrTy : 0, trackSpeed);
+  petEnergy = Math.max(0, petEnergy - dt * 0.9);
+
+  // Smooth expression target blending
+  const exprAlpha = 1 - Math.exp(-10 * dt);
+  for (const d of PARAM_DEFS) {
+    let target = (activeExpr.p[d.id] !== undefined) ? activeExpr.p[d.id] : d.def;
+    if (activeVowel) {
+      if (d.id === 'MouthOpenY') target = activeVowel.open;
+      if (d.id === 'MouthForm')  target = activeVowel.form;
+      if (d.id === 'MouthWidth') target = activeVowel.width;
+    }
+    exprP[d.id] = lerp(exprP[d.id], target, exprAlpha);
+  }
+  for (const k of Object.keys(FX)) {
+    if (k.startsWith('arm') || k.startsWith('body') || k === 'patSquish') continue;
+    FX[k] = lerp(FX[k], FX_TARGET[k] || 0, exprAlpha);
+  }
+
+  // Start from manual slider offsets + smoothed expression
+  for (const d of PARAM_DEFS) {
+    const manualOffset = manualP[d.id] - d.def;
+    P[d.id] = exprP[d.id] + manualOffset;
+  }
+
+  // --- Idling (#21 アイドリング) & Breathing (#49 呼吸) ---
+  if (OPTS.idle) {
+    const breathPhase = 0.5 + 0.5 * Math.sin(elapsed * 1.75);
+    P.Breath = clamp(breathPhase + (manualP.Breath - 0.5), 0, 1);
+    P.AngleX += Math.sin(elapsed * 0.65) * 2.4;
+    P.AngleY += Math.sin(elapsed * 0.92 + 0.7) * 1.6;
+    P.AngleZ += Math.sin(elapsed * 0.78 + 1.2) * 1.5;
+    P.BodyAngleX += Math.sin(elapsed * 0.52) * 1.1;
+    P.BodyAngleZ += Math.sin(elapsed * 0.68 + 0.5) * 0.6;
+    // Subtle natural gaze micro-wander when pointer is idle
+    P.EyeBallX += Math.sin(elapsed * 0.43) * 0.08;
+    P.EyeBallY += Math.cos(elapsed * 0.37) * 0.05;
+  }
+
+  // --- Pointer Gaze & 2.5D Head/Body Follow (#17-#20, #22) ---
+  if (OPTS.track) {
+    P.AngleX     += ptrX * 22;
+    P.AngleY     += -ptrY * 18;
+    P.AngleZ     += ptrX * 5.5;
+    P.BodyAngleX += ptrX * 6.5;
+    P.BodyAngleZ += ptrX * 1.8;
+    P.EyeBallX   += ptrX * 0.82;
+    P.EyeBallY   += ptrY * 0.70;
+  }
+
+  // --- Natural Blink Curve (#13) ---
+  let blinkMul = 1.0;
+  if (OPTS.idle) {
+    blinkState.nextAt -= dt;
+    if (blinkState.nextAt <= 0) {
+      triggerBlink();
+      blinkState.nextAt = 2.4 + Math.random() * 3.4;
+    }
+  }
+  if (blinkState.active) {
+    blinkState.phase += dt;
+    const closeT = 0.065, holdT = 0.045, openT = 0.135;
+    const p = blinkState.phase;
+    if (p < closeT) blinkMul = 1 - smoothstep(0, closeT, p);
+    else if (p < closeT + holdT) blinkMul = 0;
+    else if (p < closeT + holdT + openT) blinkMul = smoothstep(closeT + holdT, closeT + holdT + openT, p);
+    else {
+      blinkState.active = false;
+      blinkMul = 1;
+      if (blinkState.doubleQueued) {
+        blinkState.doubleQueued = false;
+        blinkState.nextAt = 0.12;
+      }
+    }
+  }
+  P.EyeLOpen *= blinkMul;
+  P.EyeROpen *= blinkMul;
+
+  // --- Motion Overrides (#49-#64 + 摸摸头) ---
+  let mArmLRot = 0, mArmRRot = 0, mArmLBend = 0, mArmRBend = 0;
+  let mBodyY = 0, mBodyScale = 1, mBodyLean = 0, mPatTarget = petEnergy * 0.6;
+
+  if (curMotion) {
+    curMotion.t += dt;
+    const t = curMotion.t, dur = curMotion.dur;
+    const env = smoothstep(0, 0.22, t) * (1 - smoothstep(dur - 0.35, dur, t));
+    const id = curMotion.id;
+
+    if (id === 'headpat') {
+      const rub = Math.sin(t * 9.5);
+      mPatTarget = Math.max(mPatTarget, 0.72 * env + 0.18 * rub * env);
+      P.AngleZ += rub * 4.5 * env;
+      P.AngleY += -4.0 * env;
+      P.EyeLOpen *= (1 - env);
+      P.EyeROpen *= (1 - env);
+      P.EyeSmile = Math.max(P.EyeSmile, env);
+      P.Cheek = Math.max(P.Cheek, 1.55 * env);
+      P.MouthForm = lerp(P.MouthForm, 0.95, env);
+    } else if (id === 'wink') {
+      P.EyeLOpen *= (1 - env);
+      P.EyeSmile = Math.max(P.EyeSmile, env * 0.9);
+      P.AngleZ += -6.5 * env;
+      P.MouthForm = lerp(P.MouthForm, 0.85, env);
+    } else if (id === 'tilt') {
+      P.AngleZ += 16 * env;
+      P.AngleX += 6 * env;
+      P.BrowLY += 0.35 * env;
+      P.BrowRY -= 0.1 * env;
+    } else if (id === 'nod') {
+      const s = Math.sin(t * 8.2);
+      P.AngleY += s * 17 * env;
+      P.BodyAngleZ += s * 0.8 * env;
+    } else if (id === 'shake') {
+      const s = Math.sin(t * 9.0);
+      P.AngleX += s * 22 * env;
+      P.AngleZ += s * 3.5 * env;
+    } else if (id === 'bow') {
+      P.AngleY += -26 * env;
+      mBodyLean = -0.75 * env;
+      mBodyY = 0.022 * env;
+      P.EyeLOpen *= (1 - 0.85 * env);
+      P.EyeROpen *= (1 - 0.85 * env);
+    } else if (id === 'wave') {
+      // Raise right arm (viewer right) and wave forearm!
+      mArmRRot = -0.92 * env;
+      mArmRBend = (-0.52 + Math.sin(t * 10.5) * 0.34) * env;
+      P.AngleZ += -6.5 * env;
+      P.BodyAngleZ += -2.8 * env;
+      P.MouthForm = lerp(P.MouthForm, 0.9, env);
+      P.MouthOpenY = Math.max(P.MouthOpenY, 0.25 * env);
+    } else if (id === 'jump') {
+      const u = clamp(t / dur, 0, 1);
+      // Anticipation dip -> jump arc -> landing squash
+      if (u < 0.22) {
+        const d = Math.sin((u / 0.22) * Math.PI);
+        mBodyY = 0.018 * d;
+        mPatTarget = 0.45 * d;
+      } else if (u < 0.72) {
+        const j = Math.sin(((u - 0.22) / 0.5) * Math.PI);
+        mBodyY = -0.075 * j;
+        mArmLRot = 0.38 * j;
+        mArmRRot = -0.38 * j;
+        P.AngleY += 10 * j;
+        P.MouthOpenY = Math.max(P.MouthOpenY, 0.45 * j);
+      } else {
+        const l = Math.sin(((u - 0.72) / 0.28) * Math.PI);
+        mBodyY = 0.016 * l;
+        mPatTarget = 0.5 * l;
+      }
+    } else if (id === 'walk') {
+      const w = t * 6.4;
+      mBodyY = -Math.abs(Math.sin(w)) * 0.022 * env;
+      P.BodyAngleZ += Math.sin(w) * 2.5 * env;
+      P.BodyAngleX += Math.cos(w) * 4.5 * env;
+      mArmLRot = Math.sin(w) * 0.22 * env;
+      mArmRRot = Math.sin(w) * 0.22 * env;
+      P.AngleZ += -Math.sin(w) * 3.0 * env;
+    } else if (id === 'dance') {
+      const b = t * 6.8;
+      mBodyY = -Math.abs(Math.sin(b)) * 0.028 * env;
+      P.BodyAngleZ += Math.sin(b * 0.5) * 6.5 * env;
+      P.BodyAngleX += Math.sin(b * 0.5) * 8.0 * env;
+      P.AngleZ += -Math.sin(b * 0.5) * 10.5 * env;
+      P.AngleX += Math.cos(b * 0.5) * 12.0 * env;
+      mArmLRot = (0.35 + Math.sin(b) * 0.28) * env;
+      mArmRRot = (-0.35 + Math.cos(b) * 0.28) * env;
+      mArmLBend = Math.sin(b) * 0.22 * env;
+      mArmRBend = -Math.cos(b) * 0.22 * env;
+      P.MouthForm = lerp(P.MouthForm, 1, env);
+      P.MouthOpenY = Math.max(P.MouthOpenY, (0.25 + 0.25 * Math.abs(Math.sin(b))) * env);
+    } else if (id === 'sing') {
+      const s = t * 4.8;
+      P.BodyAngleZ += Math.sin(s * 0.5) * 3.8 * env;
+      P.AngleZ += Math.sin(s * 0.5 + 0.6) * 7.5 * env;
+      P.AngleY += (5 + Math.sin(s) * 4) * env;
+      const vIdx = Math.floor(t * 3.2) % 5;
+      const vv = VOWELS[vIdx];
+      P.MouthOpenY = Math.max(P.MouthOpenY, vv.open * (0.55 + 0.45 * Math.abs(Math.sin(s))) * env);
+      P.MouthWidth = lerp(P.MouthWidth, vv.width, env);
+      P.MouthForm = lerp(P.MouthForm, 0.7, env);
+      mArmRRot = (-0.28 + Math.sin(s * 0.5) * 0.14) * env;
+    } else if (id === 'laugh') {
+      const sh = Math.sin(t * 17.0);
+      mBodyY = sh * 0.008 * env;
+      P.AngleY += (4 + sh * 5.5) * env;
+      P.EyeLOpen *= (1 - env);
+      P.EyeROpen *= (1 - env);
+      P.EyeSmile = Math.max(P.EyeSmile, env);
+      P.MouthOpenY = Math.max(P.MouthOpenY, (0.68 + sh * 0.18) * env);
+      P.MouthForm = lerp(P.MouthForm, 1, env);
+      P.Cheek = Math.max(P.Cheek, 1.45 * env);
+    } else if (id === 'kiss') {
+      P.EyeLOpen *= (1 - env);
+      P.EyeSmile = Math.max(P.EyeSmile, env * 0.9);
+      P.AngleZ += -8.5 * env;
+      P.AngleX += 5 * env;
+      P.MouthOpenY = lerp(P.MouthOpenY, 0.28, env);
+      P.MouthWidth = lerp(P.MouthWidth, -0.88, env);
+      mArmRRot = -0.68 * env;
+      mArmRBend = -0.58 * env;
+      P.Cheek = Math.max(P.Cheek, 1.4 * env);
+    } else if (id === 'sleep') {
+      P.EyeLOpen *= (1 - env);
+      P.EyeROpen *= (1 - env);
+      P.AngleY += -14 * env;
+      P.AngleZ += 12 * env;
+      P.Breath = 0.5 + 0.5 * Math.sin(t * 1.1);
+    } else if (id === 'shock') {
+      mBodyLean = 0.95 * env;
+      P.AngleY += 12 * env;
+      P.EyeLOpen = lerp(P.EyeLOpen, 1.28, env);
+      P.EyeROpen = lerp(P.EyeROpen, 1.28, env);
+      P.PupilScale = lerp(P.PupilScale, 0.74, env);
+      P.BrowLY = lerp(P.BrowLY, 0.9, env);
+      P.BrowRY = lerp(P.BrowRY, 0.9, env);
+      P.MouthOpenY = Math.max(P.MouthOpenY, 0.72 * env);
+      P.MouthWidth = lerp(P.MouthWidth, -0.65, env);
+    } else if (id === 'slump') {
+      mBodyLean = -0.85 * env;
+      mBodyY = 0.02 * env;
+      P.AngleY += -18 * env;
+      P.BrowForm = lerp(P.BrowForm, -0.95, env);
+      P.MouthForm = lerp(P.MouthForm, -0.85, env);
+      FX.gloom = Math.max(FX.gloom, env * 0.7);
+    }
+
+    if (t >= dur) {
+      curMotion = null;
+      document.querySelectorAll('#motion-grid .chip').forEach(el => el.classList.remove('active'));
+    }
+  }
+
+  // Smooth motion body channels
+  const mLerp = 1 - Math.exp(-14 * dt);
+  FX.armLRot   = lerp(FX.armLRot,   mArmLRot,   mLerp);
+  FX.armRRot   = lerp(FX.armRRot,   mArmRRot,   mLerp);
+  FX.armLBend  = lerp(FX.armLBend,  mArmLBend,  mLerp);
+  FX.armRBend  = lerp(FX.armRBend,  mArmRBend,  mLerp);
+  FX.bodyY     = lerp(FX.bodyY,     mBodyY,     mLerp);
+  FX.bodyScale = lerp(FX.bodyScale, mBodyScale, mLerp);
+  FX.bodyLean  = lerp(FX.bodyLean,  mBodyLean,  mLerp);
+
+  // --- Simulated Speech & Live Audio Lip Sync (#14) ---
+  if (simTalk.active) {
+    simTalk.t += dt;
+    const progress = simTalk.t / simTalk.dur;
+    if (progress >= 1) {
+      simTalk.active = false;
+    } else {
+      const idx = Math.floor(progress * simTalk.seq.length);
+      const item = simTalk.seq[Math.min(idx, simTalk.seq.length - 1)];
+      const localP = (progress * simTalk.seq.length) % 1;
+      const syllableEnv = item.pause ? 0 : Math.sin(localP * Math.PI);
+      P.MouthOpenY = Math.max(P.MouthOpenY, item.v.open * item.amp * syllableEnv);
+      P.MouthWidth = lerp(P.MouthWidth, item.v.width, syllableEnv * 0.85);
+      P.MouthForm  = lerp(P.MouthForm,  item.v.form,  syllableEnv * 0.65);
+    }
+  }
+  const liveLip = sampleAudioLipSync();
+  if (liveLip) {
+    P.MouthOpenY = Math.max(P.MouthOpenY, liveLip.open);
+    P.MouthWidth = lerp(P.MouthWidth, liveLip.width, liveLip.open);
+  }
+
+  // Wind toggle adds smooth breeze
+  if (OPTS.wind) P.Wind = Math.max(P.Wind, 0.55);
+
+  // Clamp effective parameters safely
+  P.AngleX     = clamp(P.AngleX, -32, 32);
+  P.AngleY     = clamp(P.AngleY, -32, 32);
+  P.AngleZ     = clamp(P.AngleZ, -28, 28);
+  P.BodyAngleX = clamp(P.BodyAngleX, -18, 18);
+  P.BodyAngleZ = clamp(P.BodyAngleZ, -12, 12);
+  P.EyeLOpen   = clamp(P.EyeLOpen, 0, 1.35);
+  P.EyeROpen   = clamp(P.EyeROpen, 0, 1.35);
+  P.EyeBallX   = clamp(P.EyeBallX, -1, 1);
+  P.EyeBallY   = clamp(P.EyeBallY, -1, 1);
+  P.PupilScale = clamp(P.PupilScale, 0.7, 1.25);
+  P.MouthOpenY = clamp(P.MouthOpenY, 0, 1);
+  P.MouthForm  = clamp(P.MouthForm, -1, 1);
+  P.MouthWidth = clamp(P.MouthWidth, -1, 1);
+  P.Cheek      = clamp(P.Cheek, 0, 1.8);
+
+  // --- Step Spring-Damper Physics (#09 & #59) ---
+  const dAx = (P.AngleX - prevAngleX) / Math.max(dt, 0.004);
+  const dAy = (P.AngleY - prevAngleY) / Math.max(dt, 0.004);
+  const dAz = (P.AngleZ - prevAngleZ) / Math.max(dt, 0.004);
+  const dBx = (P.BodyAngleX - prevBodyX) / Math.max(dt, 0.004);
+  const dBy = (FX.bodyY - prevBodyY) / Math.max(dt, 0.004);
+  prevAngleX = P.AngleX; prevAngleY = P.AngleY; prevAngleZ = P.AngleZ;
+  prevBodyX = P.BodyAngleX; prevBodyY = FX.bodyY;
+
+  if (OPTS.physics) {
+    const gravTilt = -P.AngleZ / 25;
+    const headImpX = clamp(-(dAx * 0.032 + dAz * 0.045), -8, 8);
+    const headImpY = clamp(dAy * 0.025 + dBy * 35, -8, 8);
+    const windBias = P.Wind * (0.45 + 0.35 * Math.sin(elapsed * 2.2));
+    const subDt = dt * 0.5;
+    for (let s = 0; s < 2; s++) {
+      PHYS.bangsX.step(gravTilt * 0.6 + windBias, headImpX * 0.7, subDt);
+      PHYS.bangsY.step(0, headImpY * 0.5, subDt);
+      PHYS.sideLX.step(gravTilt * 0.95 + windBias * 1.1, headImpX * 0.95, subDt);
+      PHYS.sideRX.step(gravTilt * 0.95 + windBias * 1.15, headImpX * 0.88, subDt);
+      const mid = PHYS.backMidX.step(gravTilt * 0.85 + windBias * 0.9, headImpX * 0.85 - dBx * 0.04, subDt);
+      PHYS.backTipX.step(mid * 1.15 + windBias * 0.5, -PHYS.backMidX.v * 0.45, subDt);
+      PHYS.backBounce.step(0, headImpY * 0.9, subDt);
+      PHYS.hemX.step(-P.BodyAngleZ / 10 + windBias * 0.6, -dBx * 0.07, subDt);
+      PHYS.hlX.step(0, headImpX * 0.55, subDt);
+      PHYS.hlY.step(0, headImpY * 0.55, subDt);
+      PHYS.pat.step(mPatTarget, 0, subDt);
+    }
+  } else {
+    for (const k of Object.keys(PHYS)) { PHYS[k].x = 0; PHYS[k].v = 0; }
+  }
+
+  // Update floating particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.life += dt;
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.rot += pt.vrot * dt;
+    if (pt.life >= pt.maxLife) particles.splice(i, 1);
+  }
+
+  // --- Render WebGL Scene (Explicit Deterministic Draw Order #12!) ---
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+  if (ready) {
+    const rig = getRigState();
+    updateMeshes(rig, elapsed);
+
+    const preset = LIGHTING_PRESETS[OPTS.lighting] || LIGHTING_PRESETS.daylight;
+    const baseMul = preset.mul;
+    const baseScr = preset.scr;
+    const hairMul = [baseMul[0] * OPTS.hairTint[0], baseMul[1] * OPTS.hairTint[1], baseMul[2] * OPTS.hairTint[2]];
+    const outfitMul = [baseMul[0] * OPTS.outfitTint[0], baseMul[1] * OPTS.outfitTint[1], baseMul[2] * OPTS.outfitTint[2]];
+    // Gloom cools down face slightly (#40)
+    const faceMul = [
+      baseMul[0] * (1 - FX.gloom * 0.09),
+      baseMul[1] * (1 - FX.gloom * 0.05),
+      baseMul[2] * (1 + FX.gloom * 0.05),
+    ];
+
+    // 1. Backhair
+    meshes.backhair.draw(1, hairMul, baseScr);
+    // 2. Body
+    meshes.trousers.draw(1, baseMul, baseScr);
+    meshes.sweater.draw(1, baseMul, baseScr);
+    if (OPTS.showCardigan) meshes.cardigan.draw(1, outfitMul, baseScr);
+    meshes.arm_l.draw(1, OPTS.showCardigan ? outfitMul : baseMul, baseScr);
+    meshes.arm_r.draw(1, OPTS.showCardigan ? outfitMul : baseMul, baseScr);
+
+    // 3. Head Base & Blush
+    meshes.face.draw(1, faceMul, baseScr);
+    const blushAlpha = clamp(P.Cheek, 0, 1.8);
+    const blushScr = [baseScr[0] + Math.max(0, blushAlpha - 1) * 0.14, baseScr[1], baseScr[2]];
+    meshes.blush.draw(Math.min(1, blushAlpha), faceMul, blushScr);
+
+    // 4. Eyes (STRICTLY ABOVE FACE — Fixes known z-index bug on headpat!)
+    for (const side of ['l', 'r']) {
+      const open = side === 'l' ? P.EyeLOpen : P.EyeROpen;
+      const openAlpha = smoothstep(0.10, 0.28, open);
+      const closedAlpha = 1 - smoothstep(0.08, 0.26, open);
+      const scTex = eyeData[side].scleraTex;
+
+      if (openAlpha > 0.005) {
+        meshes[`eye_${side}_sclera`].draw(openAlpha, faceMul, baseScr);
+        // Iris & Highlight strictly clipped inside Sclera Mask (#11)!
+        if (FX.dizzyEye < 0.9) {
+          const irisA = openAlpha * (1 - FX.dizzyEye);
+          meshes[`eye_${side}_iris`].draw(irisA, baseMul, baseScr, scTex);
+          meshes[`eye_${side}_hl`].draw(irisA, [1, 1, 1], baseScr, scTex);
+        }
+        // Eyelid skin shutter for Jitome (#25) & Sleepy (#41), clipped to sclera!
+        const lidA = clamp(Math.max(FX.jitome, FX.sleepy), 0, 1) * openAlpha;
+        if (lidA > 0.01) {
+          meshes[`eye_${side}_lid`].draw(lidA, faceMul, baseScr, scTex);
+        }
+        meshes[`eye_${side}_frame`].draw(openAlpha, baseMul, baseScr);
+      }
+      if (closedAlpha > 0.005) {
+        meshes[`eye_closed_${side}`].draw(closedAlpha, baseMul, baseScr);
+      }
+    }
+
+    // 5. Brows, Nose, Mouth
+    meshes.brow_l.draw(1, hairMul, baseScr);
+    meshes.brow_r.draw(1, hairMul, baseScr);
+    meshes.nose.draw(1, faceMul, baseScr);
+
+    const openMouthA = smoothstep(0.08, 0.25, P.MouthOpenY);
+    const closedMouthA = 1 - smoothstep(0.06, 0.22, P.MouthOpenY);
+    if (closedMouthA > 0.005) meshes.mouth_closed.draw(closedMouthA, faceMul, baseScr);
+    if (openMouthA > 0.005)   meshes.mouth_open.draw(openMouthA, faceMul, baseScr);
+
+    // 6. Sidehair & Bangs
+    meshes.sidehair_l.draw(1, hairMul, baseScr);
+    meshes.sidehair_r.draw(1, hairMul, baseScr);
+    if (meshes.sidehair_right) meshes.sidehair_right.draw(1, hairMul, baseScr);
+    meshes.bangs.draw(1, hairMul, baseScr);
+
+    drawOverlays(rig, elapsed);
+  }
+
+  requestAnimationFrame(renderFrame);
+}
+
+// =========================================================================
+// 13. UI BINDING
+// =========================================================================
+function buildUI() {
+  // Expressions
+  const exprGrid = document.getElementById('expr-grid');
+  for (const e of EXPRESSIONS) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (e.id === 'neutral' ? ' active' : '');
+    b.dataset.id = e.id;
+    b.textContent = e.name;
+    b.onclick = () => setExpression(e.id);
+    exprGrid.appendChild(b);
+  }
+
+  // Vowels (#34)
+  const vowelGrid = document.getElementById('vowel-grid');
+  for (const v of VOWELS) {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = v.label;
+    b.onclick = () => {
+      if (activeVowel && activeVowel.id === v.id) {
+        activeVowel = null;
+        b.classList.remove('active');
+      } else {
+        activeVowel = v;
+        vowelGrid.querySelectorAll('.chip').forEach(el => el.classList.toggle('active', el === b));
+      }
+    };
+    vowelGrid.appendChild(b);
+  }
+
+  // Motions
+  const motionGrid = document.getElementById('motion-grid');
+  for (const m of MOTIONS) {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.dataset.id = m.id;
+    b.textContent = m.name;
+    b.onclick = () => playMotion(m.id);
+    motionGrid.appendChild(b);
+  }
+
+  // Parameter Sliders (#06)
+  const sliderBox = document.getElementById('param-sliders');
+  const sliderInputs = {};
+  for (const d of PARAM_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'slider-row';
+    const top = document.createElement('div');
+    top.className = 'slider-top';
+    const valSpan = document.createElement('span');
+    valSpan.textContent = d.def.toFixed(d.step < 0.1 ? 2 : 1);
+    top.innerHTML = `<span>${d.label}</span>`;
+    top.appendChild(valSpan);
+    const inp = document.createElement('input');
+    inp.type = 'range'; inp.min = d.min; inp.max = d.max; inp.step = d.step; inp.value = d.def;
+    inp.oninput = () => {
+      manualP[d.id] = parseFloat(inp.value);
+      valSpan.textContent = manualP[d.id].toFixed(d.step < 0.1 ? 2 : 1);
+    };
+    row.appendChild(top);
+    row.appendChild(inp);
+    sliderBox.appendChild(row);
+    sliderInputs[d.id] = { inp, valSpan, def: d.def, step: d.step };
+  }
+
+  function resetParams() {
+    for (const d of PARAM_DEFS) {
+      manualP[d.id] = d.def;
+      sliderInputs[d.id].inp.value = d.def;
+      sliderInputs[d.id].valSpan.textContent = d.def.toFixed(d.step < 0.1 ? 2 : 1);
+    }
+    setExpression('neutral');
+    curMotion = null;
+  }
+
+  document.getElementById('btn-zero-params').onclick = resetParams;
+  document.getElementById('btn-reset').onclick = () => {
+    resetParams();
+    OPTS.lighting = 'daylight';
+    OPTS.hairTint = [1, 1, 1];
+    OPTS.outfitTint = [1, 1, 1];
+    document.getElementById('tint-hair').value = '#ffffff';
+    document.getElementById('tint-outfit').value = '#ffffff';
+    document.body.dataset.bg = 'cream';
+    updateLightingUI();
+  };
+
+  // Lighting presets (#16)
+  const lightGrid = document.getElementById('lighting-grid');
+  function updateLightingUI() {
+    lightGrid.querySelectorAll('.chip').forEach(el => el.classList.toggle('active', el.dataset.id === OPTS.lighting));
+  }
+  for (const [id, p] of Object.entries(LIGHTING_PRESETS)) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (id === 'daylight' ? ' active' : '');
+    b.dataset.id = id;
+    b.textContent = p.name;
+    b.onclick = () => {
+      OPTS.lighting = id;
+      document.body.dataset.bg = p.bg;
+      updateLightingUI();
+    };
+    lightGrid.appendChild(b);
+  }
+
+  // Backgrounds
+  const bgGrid = document.getElementById('bg-grid');
+  for (const bg of BG_PRESETS) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (bg.id === 'cream' ? ' active' : '');
+    b.textContent = bg.name;
+    b.onclick = () => {
+      document.body.dataset.bg = bg.id;
+      bgGrid.querySelectorAll('.chip').forEach(el => el.classList.toggle('active', el === b));
+    };
+    bgGrid.appendChild(b);
+  }
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + tab.dataset.tab));
+    };
+  });
+
+  // Dock & Drawer controls
+  const toggleDrawer = (force) => document.body.classList.toggle('drawer-open', force);
+  document.getElementById('btn-drawer').onclick = () => toggleDrawer();
+  document.getElementById('btn-close-drawer').onclick = () => toggleDrawer(false);
+  document.getElementById('btn-talk').onclick = startSimulatedTalk;
+  document.getElementById('btn-pat').onclick = () => playMotion('headpat');
+  document.getElementById('btn-wink').onclick = () => playMotion('wink');
+  document.getElementById('btn-wave').onclick = () => playMotion('wave');
+  document.getElementById('btn-mesh').onclick = () => {
+    OPTS.wireframe = !OPTS.wireframe;
+    document.getElementById('opt-wireframe').checked = OPTS.wireframe;
+    document.getElementById('btn-mesh').classList.toggle('active', OPTS.wireframe);
+  };
+
+  // Switches & color inputs
+  document.getElementById('opt-idle').onchange = (e) => { OPTS.idle = e.target.checked; };
+  document.getElementById('opt-track').onchange = (e) => { OPTS.track = e.target.checked; };
+  document.getElementById('opt-phys').onchange = (e) => { OPTS.physics = e.target.checked; };
+  document.getElementById('opt-wind').onchange = (e) => { OPTS.wind = e.target.checked; };
+  document.getElementById('opt-wireframe').onchange = (e) => {
+    OPTS.wireframe = e.target.checked;
+    document.getElementById('btn-mesh').classList.toggle('active', OPTS.wireframe);
+  };
+  document.getElementById('part-cardigan').onchange = (e) => { OPTS.showCardigan = e.target.checked; };
+  document.getElementById('part-glasses').onchange = (e) => { OPTS.showGlasses = e.target.checked; };
+  document.getElementById('part-hairpin').onchange = (e) => { OPTS.showHairpin = e.target.checked; };
+  document.getElementById('tint-hair').oninput = (e) => { OPTS.hairTint = hexToRgb(e.target.value); };
+  document.getElementById('tint-outfit').oninput = (e) => { OPTS.outfitTint = hexToRgb(e.target.value); };
+
+  // Audio Lip Sync
+  document.getElementById('btn-mic').onclick = toggleMic;
+  document.getElementById('audio-file').onchange = (e) => {
+    if (e.target.files && e.target.files[0]) playAudioFile(e.target.files[0]);
+  };
+}
+
+buildUI();
+initAssets().then(() => {
+  requestAnimationFrame(renderFrame);
+}).catch(err => {
+  document.getElementById('status-pill').textContent = '加载失败: ' + err.message;
+  console.error(err);
+});
+})();
+</script>
+</body>
+</html>
